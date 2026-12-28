@@ -469,7 +469,9 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 else -> note("[hide.me] ${t.take(300)}")
             }
         }
-        val until = System.currentTimeMillis() + HIDEME_READY_MS
+        // Through another way each hide.me server gets 30 s instead of 12, so the whole start gets longer too.
+        val limit = if (via != null || through != null) HIDEME_RELAYED_READY_MS else HIDEME_READY_MS
+        val until = System.currentTimeMillis() + limit
         while (System.currentTimeMillis() < until && !o.cancelled() && Programs.exitCode(p) == null) {
             if (ready.get() && Net.pingThroughSocks(port, 10_000)) return Opened(port, p) { end(p) }
             Thread.sleep(250)
@@ -485,7 +487,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 problem.get().isNotEmpty() -> "hide.me: ${problem.get().take(200)}"
                 ended -> "hide.me stopped"
                 ready.get() -> "hide.me connected, but nothing passed through it"
-                else -> "hide.me did not connect within ${HIDEME_READY_MS / 1000} s"
+                else -> "hide.me did not connect within ${limit / 1000} s"
             },
         )
     }
@@ -720,6 +722,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         private val LANTERN_CRASH = Regex("^(panic:|fatal error:|runtime: |SIGSEGV|signal )")
         private const val PROTON_READY_MS = 130_000L
         private const val HIDEME_READY_MS = 120_000L
+        private const val HIDEME_RELAYED_READY_MS = 210_000L
         private const val LANTERN_PLACES_MS = 95_000L
 
         /** Tor with its own start, and inside another tunnel. */

@@ -89,7 +89,7 @@ fun HomeScreen(model: AppModel, onConnect: () -> Unit, onOpenServers: () -> Unit
         // The map gives way first on a short phone, so the key and the numbers keep their room.
         val mapHeight = (maxHeight - 48.dp - 170.dp - 118.dp - (if (model.waySelected) 128.dp else 72.dp) - 34.dp).coerceIn(0.dp, 128.dp).let { if (it < 48.dp) 0.dp else it }
         Column(Modifier.fillMaxSize()) {
-            AppHeader("Bridge", { LogoTile() }) {
+            AppHeader(stringResource(R.string.app_name), { LogoTile() }) {
                 HeaderAction(Icons.Plus, stringResource(R.string.add_servers), onAdd)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

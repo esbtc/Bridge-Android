@@ -21,7 +21,7 @@
     <string name="status_on_hint">Through %1$s</string>
     <string name="status_on_auto_hint">Through the fastest server</string>
     <string name="error_prefix">Could not connect: %1$s</string>
-    <string name="vpn_permission_denied">Bridge needs Android\'s VPN permission to connect.</string>
+    <string name="vpn_permission_denied">Bulldozer needs Android\'s VPN permission to connect.</string>
     <string name="mode">Mode</string>
     <string name="mode_per_app">Per-App</string>
     <string name="mode_full">Full VPN</string>
@@ -51,7 +51,7 @@
 
     <!-- Servers -->
     <string name="servers_title">Servers</string>
-    <string name="servers_subtitle">Subscriptions and configs. The highlighted server is the one Bridge connects to.</string>
+    <string name="servers_subtitle">Subscriptions and configs. The highlighted server is the one Bulldozer connects to.</string>
     <string name="test_all">Test all</string>
     <string name="test">Test</string>
     <string name="add_servers">Add servers</string>
@@ -77,7 +77,7 @@
     <string name="menu_enter">Enter a link or subscription</string>
     <string name="menu_enter_hint">vless://, vmess://, trojan://, ss://, hysteria2://, tuic:// or https://</string>
     <string name="menu_public">Free public configs</string>
-    <string name="menu_public_hint">From Bridge\'s daily list, measured on your network</string>
+    <string name="menu_public_hint">From Bulldozer\'s daily list, measured on your network</string>
     <string name="menu_public_short">Free configs</string>
     <string name="manual_configs">Manual configs</string>
     <string name="manual_hint">Imported from links.</string>
@@ -88,7 +88,7 @@
     <string name="stat_of">of %1$d · %2$d responding</string>
     <string name="stat_updated">Updated</string>
     <string name="stat_auto_daily">Again after a day</string>
-    <string name="unsupported_count">Configs Bridge can\'t use: %1$d</string>
+    <string name="unsupported_count">Configs Bulldozer can\'t use: %1$d</string>
     <string name="pick_server">Choose a server</string>
     <string name="sub_never">not yet</string>
     <string name="sub_update">Update</string>
@@ -117,7 +117,7 @@
 
     <string name="public_title">Use free public configs?</string>
     <string name="public_warning">Nobody knows who runs these servers. They can see your IP address and which sites you open, and any of them could be run by someone watching its users. Use them to get online and for ordinary browsing, not for logins, banking or anything sensitive.</string>
-    <string name="public_how">Bridge downloads its daily list from GitHub, measures the configs on your network and keeps the fastest. This takes up to a minute.</string>
+    <string name="public_how">Bulldozer downloads its daily list from GitHub, measures the configs on your network and keeps the fastest. This takes up to a minute.</string>
     <string name="public_confirm">I understand, find configs</string>
     <string name="public_downloading">Downloading the public lists…</string>
     <string name="public_testing">Measuring the configs on your network…</string>
@@ -168,13 +168,13 @@
     <string name="fork_credit">Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android\n\nBulldozer is a changed version of Bridge, not the official Bridge. It adds AmneziaWG and WireGuard configs, through amneziawg-go (MIT, github.com/amnezia-vpn/amneziawg-go).</string>
     <string name="credits">Bridge by m4hdisa: github.com/m4hdisa/Bridge-Android. Free software under the GPL-3.0 with added terms (ADDITIONAL-TERMS.md): a copy must keep this credit and have its own name and icon. Runs on sing-box (GPL-3.0-or-later), Xray (MPL-2.0), for Free WARP, Aether (AGPL-3.0) and Psiphon (GPL-3.0), and for Firefox VPN, Arman VPN\'s core (GPL-3.0, github.com/armanlife/arman-vpn-client), all unmodified. Tor and its bridges come unmodified from the Tor Project; Lantern runs Lantern\'s own client core, radiance (GPL-3.0, github.com/getlantern/radiance), unmodified, and is not made or endorsed by Lantern; Opera, VeePN and VPN Gate are reached by Bridge\'s own client, built on gVisor (Apache-2.0). Firefox VPN is not made, owned or endorsed by Mozilla. hide.me is reached by Bulldozer\'s own client with the user\'s own account; hide.me is a trademark of eVenture, not endorsed. QR codes: ZXing (Apache-2.0). Fonts: Geist and Vazirmatn (SIL OFL 1.1). Icons: Lucide (ISC) and Phosphor (MIT). Bridge is not associated with these projects.</string>
     <string name="privacy_title">Privacy</string>
-    <string name="privacy_hint">Your servers and settings stay on this phone. Bridge sends nothing about you anywhere.</string>
+    <string name="privacy_hint">Your servers and settings stay on this phone. Bulldozer sends nothing about you anywhere.</string>
     <string name="no_servers">Add a server first</string>
 
     <!-- 0.4.0: Free WARP, speed, subscriptions, QR -->
     <string name="warp_name">Free WARP</string>
     <string name="warp_badge">Free</string>
-    <string name="warp_hint">Cloudflare WARP, no config or subscription needed. Bridge finds a way through your network each time you connect, which can take up to a minute. Sites see a Cloudflare address, and some of them ask for a captcha.</string>
+    <string name="warp_hint">Cloudflare WARP, no config or subscription needed. Bulldozer finds a way through your network each time you connect, which can take up to a minute. Sites see a Cloudflare address, and some of them ask for a captcha.</string>
     <string name="warp_use">Use</string>
     <string name="warp_in_use">In use</string>
     <string name="warp_location">Location</string>
@@ -183,15 +183,15 @@
     <string name="warp_any">Any country</string>
     <string name="warp_through_psiphon">through Psiphon</string>
     <string name="warp_only">WARP only</string>
-    <string name="warp_fallback_hint">If Psiphon doesn\'t connect on your network at the time, Bridge connects with Fastest instead.</string>
+    <string name="warp_fallback_hint">If Psiphon doesn\'t connect on your network at the time, Bulldozer connects with Fastest instead.</string>
     <string name="warp_full_speed_note">full speed, HTTP/3</string>
     <string name="warp_full_speed_hint">Only the start of the connection goes through Psiphon in this country; then the tunnel moves to your own internet, so it runs at full speed while the exit stays there. Needs UDP (HTTP/3), and connecting can take up to three minutes.</string>
-    <string name="warp_full_speed_fallback">If it doesn\'t get through on your network at the time, Bridge connects with Fastest instead.</string>
+    <string name="warp_full_speed_fallback">If it doesn\'t get through on your network at the time, Bulldozer connects with Fastest instead.</string>
     <string name="progress_handoff">Starting Psiphon for the handshake (up to three minutes)</string>
     <string name="progress_fastest_instead">Connecting with Fastest instead</string>
     <string name="warp_fell_back">Psiphon didn\'t connect, so this is Fastest</string>
     <string name="progress_fox">Connecting to Firefox VPN</string>
-    <string name="fox_missing">This build has no Firefox VPN core. Update Bridge.</string>
+    <string name="fox_missing">This build has no Firefox VPN core. Update Bulldozer.</string>
     <string name="fox_could_not_start">The Firefox VPN core could not start. The details are in Logs.</string>
     <string name="fox_sign_in_first">Sign in to Firefox VPN first: Servers page, the Firefox VPN box.</string>
     <string name="fox_could_not_connect">Firefox VPN could not connect. Try another location, or the details are in Logs.</string>
@@ -212,7 +212,7 @@
     <string name="fox_unlimited">Unlimited</string>
     <string name="fox_sign_in_again">Sign in again</string>
     <string name="fox_sign_out">Sign out</string>
-    <string name="fox_hint">Mozilla\'s free proxies, the VPN built into Firefox. Each Mozilla account gets its own monthly data; Bridge moves to the next account when one runs out.</string>
+    <string name="fox_hint">Mozilla\'s free proxies, the VPN built into Firefox. Each Mozilla account gets its own monthly data; Bulldozer moves to the next account when one runs out.</string>
     <string name="fox_hint_relay">Mozilla refuses connections from Iran, so the core goes through a shared relay first. Not made or endorsed by Mozilla, and Mozilla may stop it working at any time.</string>
     <string name="fox_reconnects">Changing the location reconnects.</string>
     <string name="fox_credit">Runs Arman VPN\'s core (GPL-3.0), unmodified.</string>
@@ -243,7 +243,7 @@
     <string name="fox_err_wrong_code">Wrong or expired code. Use the code from the latest email from Mozilla.</string>
     <string name="fox_err_wrong_totp">Wrong code. Use the current code from your authenticator app.</string>
     <string name="fox_err_timed_out">The sign-in took too long. Try again.</string>
-    <string name="fox_err_network">Bridge could not reach Mozilla. Check your connection and try again.</string>
+    <string name="fox_err_network">Bulldozer could not reach Mozilla. Check your connection and try again.</string>
     <string name="fox_err_blocked">Mozilla\'s bot check refused the sign-in from this network. Try again later or from another network.</string>
     <string name="warp_auto_hint">Tries every fast way at once and keeps the fastest that works. The exit is usually registered in Iran: filtering is bypassed, but sites that block Iranian users may refuse.</string>
     <string name="warp_psiphon_hint">WARP from Iran usually exits in Iran. Psiphon, carried inside WARP, leaves from another country, so sites that refuse Iranian users open. It is slower, connecting takes up to a minute and a half longer, and calls and games that use UDP may not work. The traffic passes through the Psiphon network.</string>
@@ -269,12 +269,12 @@
     <string name="fake_ip_hint">New sites open without waiting for an address lookup. Off by default: some apps keep the made-up addresses after a reconnect and then load nothing for a while.</string>
     <string name="server_qr">Show QR code</string>
     <string name="qr_title">QR code</string>
-    <string name="qr_hint">Scan it with Bridge, or another app, on another phone. It holds the server\'s password: show it only to people you trust.</string>
+    <string name="qr_hint">Scan it with Bulldozer, or another app, on another phone. It holds the server\'s password: show it only to people you trust.</string>
     <string name="menu_scan">Scan a QR code</string>
     <string name="menu_scan_hint">A config\'s or subscription\'s QR code, with the camera.</string>
     <string name="scan_prompt">Point the camera at the QR code</string>
     <string name="close">Close</string>
-    <string name="tile_label">Bridge</string>
+    <string name="tile_label">Bulldozer</string>
 
     <!-- 0.4.0: Free WARP, speed, subscriptions, QR -->
     <string name="connected_for">Connected for %1$s</string>
@@ -344,18 +344,18 @@
     <string name="update_install">Install</string>
     <string name="update_downloading">Downloading: %1$d%%</string>
     <string name="update_vpn_note">Installing disconnects the VPN. Connect again afterwards.</string>
-    <string name="update_allow">Allow Bridge to install updates on the page that opened, then come back and tap Install.</string>
+    <string name="update_allow">Allow Bulldozer to install updates on the page that opened, then come back and tap Install.</string>
     <string name="update_failed">The download didn\'t finish. Check your connection and try again.</string>
-    <string name="update_rejected">This file isn\'t a genuine Bridge update, so it wasn\'t installed.</string>
+    <string name="update_rejected">This file isn\'t a genuine Bulldozer update, so it wasn\'t installed.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_to">Update to %1$s</string>
     <string name="update_latest">You have the latest version</string>
     <string name="update_check_failed">Couldn\'t reach GitHub. Try again, or connect first.</string>
     <string name="health_live">Live</string>
-    <string name="warp_finding_names">Bridge is now looking for server names that get through on your network, and connects again when it finds one.</string>
-    <string name="switch_reconnecting">The new server didn\'t answer through the running connection, so Bridge connects to it from the start</string>
-    <string name="telegram_title">Follow Bridge on Telegram</string>
+    <string name="warp_finding_names">Bulldozer is now looking for server names that get through on your network, and connects again when it finds one.</string>
+    <string name="switch_reconnecting">The new server didn\'t answer through the running connection, so Bulldozer connects to it from the start</string>
+    <string name="telegram_title">Follow Bulldozer on Telegram</string>
     <string name="telegram_text">News, new versions, and new ways through the filtering reach the channel first.</string>
     <string name="telegram_not_now">Not now</string>
     <string name="telegram_join">Join the channel</string>
@@ -364,9 +364,9 @@
     <!-- Free WARP's server name page -->
     <string name="sni_title">Server name (SNI)</string>
     <string name="sni_row_auto">Automatic, now %1$s</string>
-    <string name="sni_hint">The name the filtering sees on Free WARP\'s connection. If the one you pick is cut, Bridge moves on to another by itself.</string>
+    <string name="sni_hint">The name the filtering sees on Free WARP\'s connection. If the one you pick is cut, Bulldozer moves on to another by itself.</string>
     <string name="sni_auto">Automatic (recommended)</string>
-    <string name="sni_auto_note">Bridge picks a name that works. Now: %1$s</string>
+    <string name="sni_auto_note">Bulldozer picks a name that works. Now: %1$s</string>
     <string name="sni_count">Clean names on your network: %1$d</string>
     <string name="sni_count_none">No name has been tested on your network yet</string>
     <string name="sni_took">Connected in %1$.1f s</string>
@@ -387,7 +387,7 @@
     <string name="sni_scan_ready">Getting ready…</string>
     <string name="sni_scan_progress">%1$d of %2$d names checked</string>
     <string name="sni_scan_new">%1$d new</string>
-    <string name="sni_scan_note">Takes a few minutes, up to 8. You can close this page, but keep Bridge open.</string>
+    <string name="sni_scan_note">Takes a few minutes, up to 8. You can close this page, but keep Bulldozer open.</string>
     <string name="sni_stop">Stop</string>
     <string name="sni_stopping">Stopping…</string>
     <string name="sni_done">Scan finished. New clean names: %1$d</string>
@@ -409,19 +409,19 @@
     <string name="way_psiphon">Made to get around filtering, with the country of your choice. No account.</string>
     <string name="way_opera">The VPN built into the Opera browser. No account, usually fast.</string>
     <string name="way_onevpn">1VPN\'s free locations. No account.</string>
-    <string name="way_onevpn_more">The free locations of 1VPN\'s open-source browser extension, in many countries. Bridge tries their servers and keeps the fastest. Not made or endorsed by 1VPN.</string>
+    <string name="way_onevpn_more">The free locations of 1VPN\'s open-source browser extension, in many countries. Bulldozer tries their servers and keeps the fastest. Not made or endorsed by 1VPN.</string>
     <string name="way_veepn">VeePN\'s free locations. No account.</string>
     <string name="way_vpngate">Servers that volunteers around the world lend for free, mostly in Japan and Korea. No account; calls and games work too.</string>
     <string name="way_tor">Private and hard to block, but slower.</string>
-    <string name="way_psiphon_more">On networks where Psiphon doesn\'t answer by itself, Bridge reaches it through WARP, Opera, VeePN or Tor. Your traffic passes through the Psiphon network. Not made or endorsed by Psiphon, which may stop it working at any time.</string>
-    <string name="way_opera_more">Bridge signs in as a guest, as the Opera browser does, tries every server and keeps the fastest; if one fails, the next takes over. If Opera\'s sign-in is blocked on your network, Bridge signs in through Tor. Not made or endorsed by Opera, which may stop it working at any time.</string>
-    <string name="way_veepn_more">The free locations of VeePN\'s browser extension. Bridge tries every server and keeps the fastest. If VeePN\'s sign-in is blocked on your network, Bridge signs in through Tor. Not made or endorsed by VeePN, which may stop it working at any time.</string>
-    <string name="way_vpngate_more">VPN Gate is a research project of the University of Tsukuba in Japan: volunteers run its servers on their own internet. Bridge tries many at once, keeps the fastest and moves to the next when one stops; inside another tunnel it uses the ones that work over TCP. Each server belongs to a volunteer, who may keep a record of who connected and when: don\'t use it for anything private. Not made or endorsed by the VPN Gate project.</string>
+    <string name="way_psiphon_more">On networks where Psiphon doesn\'t answer by itself, Bulldozer reaches it through WARP, Opera, VeePN or Tor. Your traffic passes through the Psiphon network. Not made or endorsed by Psiphon, which may stop it working at any time.</string>
+    <string name="way_opera_more">Bulldozer signs in as a guest, as the Opera browser does, tries every server and keeps the fastest; if one fails, the next takes over. If Opera\'s sign-in is blocked on your network, Bulldozer signs in through Tor. Not made or endorsed by Opera, which may stop it working at any time.</string>
+    <string name="way_veepn_more">The free locations of VeePN\'s browser extension. Bulldozer tries every server and keeps the fastest. If VeePN\'s sign-in is blocked on your network, Bulldozer signs in through Tor. Not made or endorsed by VeePN, which may stop it working at any time.</string>
+    <string name="way_vpngate_more">VPN Gate is a research project of the University of Tsukuba in Japan: volunteers run its servers on their own internet. Bulldozer tries many at once, keeps the fastest and moves to the next when one stops; inside another tunnel it uses the ones that work over TCP. Each server belongs to a volunteer, who may keep a record of who connected and when: don\'t use it for anything private. Not made or endorsed by the VPN Gate project.</string>
     <string name="way_lantern">Lantern\'s own free network, 512 MB a day. No account.</string>
-    <string name="way_lantern_more">Bridge runs Lantern\'s open-source client core (radiance, GPL-3.0) as it is; Lantern fetches its servers through its own ways past filtering. It works only on your own internet, not inside another tunnel. Lantern gives each device 512 MB a day for free; when it runs out, pick another way until it renews. Not made or endorsed by Lantern.</string>
-    <string name="way_tor_more">Traffic passes three relays, so no single one knows both you and the site. Bridge tries Tor directly, through tested bridges and through snowflake side by side, and keeps the first that carries traffic; next time it starts with that one. Some sites refuse Tor users or ask them extra questions. Not endorsed by the Tor Project.</string>
+    <string name="way_lantern_more">Bulldozer runs Lantern\'s open-source client core (radiance, GPL-3.0) as it is; Lantern fetches its servers through its own ways past filtering. It works only on your own internet, not inside another tunnel. Lantern gives each device 512 MB a day for free; when it runs out, pick another way until it renews. Not made or endorsed by Lantern.</string>
+    <string name="way_tor_more">Traffic passes three relays, so no single one knows both you and the site. Bulldozer tries Tor directly, through tested bridges and through snowflake side by side, and keeps the first that carries traffic; next time it starts with that one. Some sites refuse Tor users or ask them extra questions. Not endorsed by the Tor Project.</string>
     <string name="way_proton">Proton VPN with your own Proton account; the free plan is enough.</string>
-    <string name="way_proton_more">Proton VPN\'s WireGuard servers, with your own Proton account; the free plan has no data limit. Bridge keeps only the sign-in, never your password. WireGuard works only on your own internet, not inside another tunnel, and some networks block it. Not made or endorsed by Proton.</string>
+    <string name="way_proton_more">Proton VPN\'s WireGuard servers, with your own Proton account; the free plan has no data limit. Bulldozer keeps only the sign-in, never your password. WireGuard works only on your own internet, not inside another tunnel, and some networks block it. Not made or endorsed by Proton.</string>
     <string name="proton_needs_account">Needs a Proton account</string>
     <string name="proton_email">E-mail or user name</string>
     <string name="proton_password">Password</string>
@@ -450,7 +450,7 @@
     <string name="proton_via_note">Only for reaching Proton\'s site to sign in. Automatic tries your configs, then WARP and the other free ways.</string>
     <string name="proton_err_check">Proton\'s check didn\'t pass. Try again.</string>
     <string name="proton_err_app">Proton didn\'t accept this app right now. Try again later.</string>
-    <string name="proton_err_unreachable">None of Bridge\'s ways reached Proton from this network.</string>
+    <string name="proton_err_unreachable">None of Bulldozer\'s ways reached Proton from this network.</string>
     <string name="proton_err_timed_out">Signing in took too long. Try again.</string>
     <string name="proton_check_error">The check had a problem: %1$s</string>
     <string name="proton_stop_question">Stop signing in?</string>
@@ -478,7 +478,7 @@
     <string name="way_any">Any country</string>
     <string name="way_relay">Relay</string>
     <string name="way_relay_auto">Automatic relay</string>
-    <string name="way_relay_auto_hint">Bridge uses a relay only when your internet needs one</string>
+    <string name="way_relay_auto_hint">Bulldozer uses a relay only when your internet needs one</string>
     <string name="way_relay_none">No relay</string>
     <string name="way_relay_none_hint">Straight from your own internet</string>
     <string name="way_relay_yours">Your servers</string>
@@ -499,8 +499,8 @@
     <string name="ways_show">Show</string>
     <string name="ways_hide">Hide</string>
     <string name="auto_free_name">Auto connection</string>
-    <string name="auto_free_line">Bridge picks the free way that works</string>
-    <string name="auto_free_more">Bridge tries the free ways one after another, each with its own location and relay, and stays on the first that connects. The one that worked is tried first next time. Firefox VPN is never used by itself, since it spends your monthly data with Mozilla; Proton VPN only once you are signed in.</string>
+    <string name="auto_free_line">Bulldozer picks the free way that works</string>
+    <string name="auto_free_more">Bulldozer tries the free ways one after another, each with its own location and relay, and stays on the first that connects. The one that worked is tried first next time. Firefox VPN is never used by itself, since it spends your monthly data with Mozilla; Proton VPN only once you are signed in.</string>
     <string name="progress_auto">Auto: trying %1$s</string>
     <string name="through_label">Your configs go through</string>
     <string name="through_title">Your configs through a free way</string>
@@ -534,7 +534,7 @@
     <string name="tor_bridges_hint">Leave this empty to use the ones the Tor Project suggests for Iran. Your own go one per line.</string>
     <string name="tor_bridges_save">Save</string>
     <string name="tor_bridges_saved">Bridges saved: %1$s</string>
-    <string name="tor_bridges_bad">None of these lines is a Tor bridge. Bridge uses the suggested ones.</string>
+    <string name="tor_bridges_bad">None of these lines is a Tor bridge. Bulldozer uses the suggested ones.</string>
     <string name="test_title">Full test</string>
     <string name="test_hint">Opens every free way, alone and one inside another, and checks blocked sites, speed and calls. Then it shows the best.</string>
     <string name="test_cost">Takes up to about three minutes and uses mobile data, often over 100 MB. Best on Wi-Fi.</string>
@@ -563,10 +563,10 @@
 
     <!-- 0.6.0 staying connected with Bridge closed -->
     <string name="background_title">Run in the background</string>
-    <string name="background_on">Allowed: the battery saver leaves Bridge alone</string>
-    <string name="background_off">Not allowed yet: the phone may end the connection after you close Bridge</string>
-    <string name="background_cut">The phone closed Bridge while it was connected. Let it run in the background so this doesn\'t happen.</string>
-    <string name="background_prompt_text">So the VPN stays on when Bridge is closed, let it run in the background: on the page that opens, tap Battery and choose Unrestricted (on some phones: Battery optimization, then Don\'t optimize).</string>
+    <string name="background_on">Allowed: the battery saver leaves Bulldozer alone</string>
+    <string name="background_off">Not allowed yet: the phone may end the connection after you close Bulldozer</string>
+    <string name="background_cut">The phone closed Bulldozer while it was connected. Let it run in the background so this doesn\'t happen.</string>
+    <string name="background_prompt_text">So the VPN stays on when Bulldozer is closed, let it run in the background: on the page that opens, tap Battery and choose Unrestricted (on some phones: Battery optimization, then Don\'t optimize).</string>
     <string name="background_later">Later</string>
     <string name="background_allow">Allow</string>
     <string name="usually_about">usually about %1$d s</string>

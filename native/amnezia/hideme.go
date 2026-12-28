@@ -67,7 +67,20 @@ const (
 )
 
 // How long one server gets to answer before the next is tried: a filtered one gives no answer at all.
-const hidemeHostWait = 12 * time.Second
+// Through another way (a relay or a way in) the TCP and TLS handshakes cross that way's own servers
+// first, which on a filtered network takes far longer.
+const (
+	hidemeHostWait        = 12 * time.Second
+	hidemeHostWaitRelayed = 30 * time.Second
+)
+
+// hostWait is the time one hide.me server gets, `via` being the way the API is reached through, if any.
+func hostWait(via string) time.Duration {
+	if via != "" {
+		return hidemeHostWaitRelayed
+	}
+	return hidemeHostWait
+}
 
 // The free locations as hide.me listed them on 2026-12-28, for when its list can't be fetched.
 var hidemeFreeDefault = []hidemePlace{
@@ -318,22 +331,16 @@ func (c *hidemeClient) dial(ctx context.Context, network, addr string) (net.Conn
 	if err != nil {
 		return nil, err
 	}
-	ips, lerr := lookup(ctx, host)
 	if c.via != "" {
+		// The way in gets the name, not this phone's lookup of it: on a filtered network this
+		// phone's DNS answers can be false, and the way in's own lookup is the one that counts.
 		d, err := proxy.SOCKS5("tcp", c.via, nil, &net.Dialer{Timeout: 15 * time.Second})
 		if err != nil {
 			return nil, err
 		}
-		target := addr // the way in finds the name itself when this phone can't
-		if lerr == nil && len(ips) > 0 {
-			target = net.JoinHostPort(ips[0], port)
-		}
-		conn, err := d.(proxy.ContextDialer).DialContext(ctx, network, target)
-		if err == nil && target != addr {
-			c.addr = ips[0]
-		}
-		return conn, err
+		return d.(proxy.ContextDialer).DialContext(ctx, network, net.JoinHostPort(host, port))
 	}
+	ips, lerr := lookup(ctx, host)
 	if lerr != nil || len(ips) == 0 {
 		return nil, fmt.Errorf("couldn't find %s: %v", host, lerr)
 	}
@@ -350,17 +357,89 @@ func (c *hidemeClient) dial(ctx context.Context, network, addr string) (net.Conn
 	return nil, last
 }
 
-// errHidemeStatus is an HTTP status other than 200 from hide.me.
-type errHidemeStatus int
+// The steps of hide.me's API, as errors name them.
+const (
+	stepSignIn     = "sign-in"
+	stepRenew      = "sign-in renewal"
+	stepConnect    = "connect"
+	stepDisconnect = "disconnect"
+)
 
-func (e errHidemeStatus) Error() string {
-	switch int(e) {
-	case http.StatusUnauthorized:
-		return "hide.me didn't accept the user name or password, or the sign-in has expired (401)"
-	case http.StatusForbidden:
-		return "hide.me asks for an app update (403)"
+// stepOf names the step of an API method.
+func stepOf(method string) string {
+	switch method {
+	case "accessToken":
+		return stepSignIn
+	case "connect":
+		return stepConnect
+	case "disconnect":
+		return stepDisconnect
 	}
-	return fmt.Sprintf("hide.me answered %d", int(e))
+	return method
+}
+
+// errHidemeStatus is an HTTP status other than 200 from hide.me, with the step it came at and
+// what hide.me said, if it said anything (it usually sends an empty body).
+type errHidemeStatus struct {
+	Step string
+	Code int
+	Body string
+}
+
+func (e *errHidemeStatus) Error() string {
+	var why string
+	switch {
+	case e.Code == http.StatusUnauthorized && e.Step == stepSignIn:
+		why = "hide.me didn't accept the user name or password"
+	case e.Code == http.StatusUnauthorized && e.Step == stepRenew:
+		why = "hide.me didn't renew the saved sign-in"
+	case e.Code == http.StatusUnauthorized && e.Step == stepConnect:
+		why = "hide.me refused the saved sign-in"
+	case e.Code == http.StatusUnauthorized:
+		why = "hide.me refused"
+	case e.Code == http.StatusForbidden:
+		why = "hide.me asks for an app update"
+	default:
+		why = "hide.me answered"
+	}
+	text := fmt.Sprintf("%s: %s (%d)", e.Step, why, e.Code)
+	if e.Body != "" {
+		text += ": " + e.Body
+	}
+	return text
+}
+
+// statusOf: hide.me's status in err, or nil when the error is not one.
+func statusOf(err error) *errHidemeStatus {
+	var s *errHidemeStatus
+	if errors.As(err, &s) {
+		return s
+	}
+	return nil
+}
+
+// isStatus: whether err is hide.me answering `code`.
+func isStatus(err error, code int) bool {
+	s := statusOf(err)
+	return s != nil && s.Code == code
+}
+
+// bodyText makes hide.me's answer fit for one line of the app: printable, at most 200 characters.
+func bodyText(b []byte) string {
+	text := strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		if r < 0x20 || r == 0x7f || r == 0xfffd {
+			return -1
+		}
+		return r
+	}, string(b))
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > 200 {
+		text = string(r[:200]) + "…"
+	}
+	return text
 }
 
 func (c *hidemeClient) post(ctx context.Context, host, method string, body any) ([]byte, error) {
@@ -377,12 +456,12 @@ func (c *hidemeClient) post(ctx context.Context, host, method string, body any) 
 	req.Header.Set("User-Agent", hidemeAgent)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", stepOf(method), err)
 	}
 	defer res.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != http.StatusOK {
-		return nil, errHidemeStatus(res.StatusCode)
+		return nil, &errHidemeStatus{Step: stepOf(method), Code: res.StatusCode, Body: bodyText(out)}
 	}
 	return out, nil
 }
@@ -394,9 +473,46 @@ func (c *hidemeClient) token(ctx context.Context, host, user, password string, o
 	}
 	b, err := c.post(ctx, host, "accessToken", req)
 	if err != nil {
+		if s := statusOf(err); s != nil && old != nil {
+			s.Step = stepRenew
+		}
 		return nil, err
 	}
 	return parseToken(b)
+}
+
+// connectRenewing connects with the saved sign-in; when hide.me refuses it (an empty 401, which is
+// all hide.me says about a token it no longer takes, even when the account itself is fine), it
+// renews the token from the old one on the same server, saves it and connects once more, as
+// hide.me's own router scripts do. Only when the renewal itself is refused does the user need to
+// sign in again.
+// Each request gets `wait` of its own.
+func (c *hidemeClient) connectRenewing(ctx context.Context, wait time.Duration, dir, host string, saved *hidemeSaved, public string) (*hidemePeer, error) {
+	connect := func() (*hidemePeer, error) {
+		cctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		return c.connect(cctx, host, saved.Token, public)
+	}
+	peer, err := connect()
+	if !isStatus(err, http.StatusUnauthorized) {
+		return peer, err
+	}
+	say("NOTE %s refused the saved sign-in at connect; renewing it", host)
+	tctx, tcancel := context.WithTimeout(ctx, wait)
+	t, rerr := c.token(tctx, host, "", "", saved.Token)
+	tcancel()
+	if rerr != nil {
+		if isStatus(rerr, http.StatusUnauthorized) {
+			return nil, rerr
+		}
+		return nil, fmt.Errorf("%v; then %v", err, rerr)
+	}
+	saved.Token = t
+	if werr := writeSaved(dir, saved); werr != nil {
+		say("NOTE couldn't keep the renewed sign-in: %v", werr)
+	}
+	say("NOTE the sign-in was renewed")
+	return connect()
 }
 
 func (c *hidemeClient) connect(ctx context.Context, host string, token []byte, public string) (*hidemePeer, error) {
@@ -463,8 +579,13 @@ func hostList(text string) []string {
 
 // unreachableErr: whether nothing answered, as opposed to hide.me refusing.
 func unreachableErr(err error) bool {
-	var s errHidemeStatus
-	return err != nil && !errors.As(err, &s)
+	return err != nil && statusOf(err) == nil
+}
+
+// needsSignIn: whether only signing in again with the password can help.
+func needsSignIn(err error) bool {
+	s := statusOf(err)
+	return s != nil && s.Code == http.StatusUnauthorized && s.Step != stepSignIn
 }
 
 // ---------- the commands ----------
@@ -503,7 +624,7 @@ func hidemePlaces(via string) {
 	defer res.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode != http.StatusOK {
-		fail(errHidemeStatus(res.StatusCode))
+		fail(&errHidemeStatus{Step: "server list", Code: res.StatusCode, Body: bodyText(b)})
 	}
 	places, err := parseFreePlaces(b)
 	if err != nil {
@@ -528,12 +649,12 @@ func hidemeLogin(dir, hosts, via string) {
 	if err != nil {
 		fail(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	// A token from any of hide.me's servers works on the others.
 	var last error
 	for _, h := range hostList(hosts) {
-		hctx, hcancel := context.WithTimeout(ctx, hidemeHostWait)
+		hctx, hcancel := context.WithTimeout(ctx, hostWait(via))
 		t, err := c.token(hctx, h, user, password, nil)
 		hcancel()
 		if err == nil {
@@ -589,10 +710,8 @@ func hidemeConnect(dir, hosts, via, relay string, port int) error {
 	var host, server string
 	var last error
 	for _, h := range hostList(hosts) {
-		cctx, cancel := context.WithTimeout(ctx, hidemeHostWait)
 		c.addr = ""
-		peer, last = c.connect(cctx, h, saved.Token, public)
-		cancel()
+		peer, last = c.connectRenewing(ctx, hostWait(via), dir, h, saved, public)
 		if last == nil {
 			host, server = h, c.addr
 			break
@@ -603,7 +722,7 @@ func hidemeConnect(dir, hosts, via, relay string, port int) error {
 		say("NOTE %s didn't answer: %v", h, last)
 	}
 	if peer == nil {
-		if s := (errHidemeStatus(0)); errors.As(last, &s) && s == http.StatusUnauthorized {
+		if needsSignIn(last) {
 			return fmt.Errorf("SIGNIN %v", last)
 		}
 		if unreachableErr(last) {

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An answer to connect in the shape hide.me's servers send (the Linux client's rest/connectResponse.go:
@@ -282,5 +284,178 @@ func TestHidemeSaved(t *testing.T) {
 	}
 	if info, _ := os.Stat(dir + "/" + hidemeTokenFile); info.Mode().Perm() != 0o600 {
 		t.Fatalf("the token is readable by others: %v", info.Mode())
+	}
+}
+
+// A test hide.me: a TLS server whose handlers are given, reached by the client whatever the host.
+func testHidemeClient(t *testing.T, h http.HandlerFunc) *hidemeClient {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	c, err := newHidemeClient("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := c.http.Transport.(*http.Transport)
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	return c
+}
+
+// Errors say which step hide.me refused at, and what it said when it said anything.
+func TestHidemeStepErrors(t *testing.T) {
+	c := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.0.0/accessToken":
+			w.WriteHeader(http.StatusUnauthorized)
+		case "/v1.0.0/connect":
+			w.WriteHeader(http.StatusTeapot)
+			_, _ = io.WriteString(w, "  session\nlimit\x00 reached ")
+		}
+	})
+	ctx := context.Background()
+	_, err := c.token(ctx, "free-nl-v4", "someone", "wrong", nil)
+	if err == nil || err.Error() != "sign-in: hide.me didn't accept the user name or password (401)" {
+		t.Fatalf("sign-in: %v", err)
+	}
+	if needsSignIn(err) || unreachableErr(err) {
+		t.Fatal("a wrong password is the sign-in's own answer, not a call to sign in again")
+	}
+	_, err = c.token(ctx, "free-nl-v4", "", "", []byte("old"))
+	if err == nil || !strings.HasPrefix(err.Error(), "sign-in renewal: ") || !needsSignIn(err) {
+		t.Fatalf("renewal: %v", err)
+	}
+	_, err = c.connect(ctx, "free-nl-v4", []byte("tok"), testPublic)
+	if err == nil || err.Error() != "connect: hide.me answered (418): session limit reached" {
+		t.Fatalf("connect: %v", err)
+	}
+	if s := statusOf(err); s == nil || s.Step != stepConnect || s.Code != 418 {
+		t.Fatalf("status %+v", s)
+	}
+	if got := bodyText([]byte(strings.Repeat("é", 300))); len([]rune(got)) != 201 {
+		t.Fatalf("a long answer comes as %d characters", len([]rune(got)))
+	}
+}
+
+// A 401 at connect renews the token from the old one, keeps it and connects once more.
+func TestHidemeConnectRenews(t *testing.T) {
+	var paths []string
+	c := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		paths = append(paths, r.URL.Path+" "+fmt.Sprint(m["accessToken"]))
+		b64 := base64.StdEncoding.EncodeToString
+		switch r.URL.Path {
+		case "/v1.0.0/accessToken":
+			if m["accessToken"] != b64([]byte("old")) || m["username"] != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = io.WriteString(w, `"`+b64([]byte("fresh"))+`"`)
+		case "/v1.0.0/connect":
+			if m["accessToken"] != b64([]byte("fresh")) {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = io.WriteString(w, hidemeConnectFixture)
+		}
+	})
+	dir := t.TempDir()
+	saved := &hidemeSaved{User: "someone", Token: []byte("old")}
+	peer, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", saved, testPublic)
+	if err != nil || string(peer.SessionToken) != "session-token-for-tests" {
+		t.Fatalf("got %+v, %v", peer, err)
+	}
+	if len(paths) != 3 || !strings.HasPrefix(paths[0], "/v1.0.0/connect") || !strings.HasPrefix(paths[1], "/v1.0.0/accessToken") || !strings.HasPrefix(paths[2], "/v1.0.0/connect") {
+		t.Fatalf("requests %v", paths)
+	}
+	kept, err := readSaved(dir)
+	if err != nil || string(kept.Token) != "fresh" || kept.User != "someone" {
+		t.Fatalf("kept %+v, %v", kept, err)
+	}
+}
+
+// Only when the renewal is refused too does the user need to sign in again; a connect that works
+// first time asks for no renewal.
+func TestHidemeConnectRenewRefused(t *testing.T) {
+	var n int
+	c := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		n++
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	dir := t.TempDir()
+	_, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", &hidemeSaved{Token: []byte("old")}, testPublic)
+	if !needsSignIn(err) || statusOf(err).Step != stepRenew || n != 2 {
+		t.Fatalf("after %d requests: %v", n, err)
+	}
+	if _, err := readSaved(dir); err == nil {
+		t.Fatal("nothing should be saved when the renewal is refused")
+	}
+
+	n = 0
+	ok := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		n++
+		_, _ = io.WriteString(w, hidemeConnectFixture)
+	})
+	if _, err := ok.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", &hidemeSaved{Token: []byte("tok")}, testPublic); err != nil || n != 1 {
+		t.Fatalf("after %d requests: %v", n, err)
+	}
+}
+
+func TestHidemeHostWait(t *testing.T) {
+	if hostWait("") != 12*time.Second || hostWait("127.0.0.1:1080") != 30*time.Second {
+		t.Fatalf("direct %v, relayed %v", hostWait(""), hostWait("127.0.0.1:1080"))
+	}
+}
+
+// Through a way in, the SOCKS5 request carries hide.me's name, not an address this phone looked up.
+func TestHidemeRelayGetsName(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	got := make(chan string, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 512)
+		if _, err := io.ReadFull(conn, buf[:2]); err != nil {
+			return
+		}
+		_, _ = io.ReadFull(conn, buf[:buf[1]])
+		_, _ = conn.Write([]byte{5, 0})
+		if _, err := io.ReadFull(conn, buf[:4]); err != nil {
+			return
+		}
+		if buf[3] != 3 { // not a name
+			got <- fmt.Sprintf("address type %d", buf[3])
+			return
+		}
+		_, _ = io.ReadFull(conn, buf[:1])
+		name := make([]byte, buf[0])
+		_, _ = io.ReadFull(conn, name)
+		got <- string(name)
+		_, _ = conn.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0}) // refused
+	}()
+	c, err := newHidemeClient(l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err = c.connect(ctx, "free-uk-v4", []byte("tok"), testPublic)
+	if err == nil || !strings.HasPrefix(err.Error(), "connect: ") || !unreachableErr(err) {
+		t.Fatalf("a refused way in: %v", err)
+	}
+	if name := <-got; name != "free-uk-v4.hideservers.net" {
+		t.Fatalf("the way in got %q", name)
 	}
 }
