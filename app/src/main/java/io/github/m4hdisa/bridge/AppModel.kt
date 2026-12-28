@@ -488,8 +488,9 @@ class AppModel(context: Context) {
         val wasRunning = status == VpnState.Status.Running
         status = VpnState.status
         vpnError = VpnState.error
-        // hide.me drops a sign-in it no longer takes: the Servers page then asks for one again.
-        if (status == VpnState.Status.Stopped && hidemeUser != null) hidemeUser = HideMe.user(app)
+        // hide.me drops a sign-in it no longer takes: the Servers page then asks for one again. Posted,
+        // as this runs first while the model is still being made, before hidemeUser is.
+        if (status == VpnState.Status.Stopped) ui { if (hidemeUser != null) hidemeUser = HideMe.user(app) }
         progress = VpnState.progress
         progressArgs = VpnState.progressArgs
         trying = VpnState.trying
