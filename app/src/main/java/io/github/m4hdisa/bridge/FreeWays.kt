@@ -153,6 +153,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         if (!installed(kind)) return emptyList()
         if (kind == WayKind.Lantern) return findLanternPlaces()
         if (kind == WayKind.Proton) return runCatching { Proton.places(context) }.getOrElse { note("Proton VPN: no countries (${it.message})"); emptyList() }
+        // hide.me's free list is public; until it answers, the locations it listed when this was written.
+        if (kind == WayKind.HideMe) return runCatching { HideMe.places(context) }.getOrElse { note("hide.me: no list of locations (${it.message})"); HideMe.asFree(HideMe.FREE) }
         val p = runFree(listOf(kind.id, "--locations", "--dir", dir.path), kind.id) { if (it.optString("type") == "locations") keepPlaces(kind, it) }
         Programs.pause(PLACES_MS) { Programs.exitCode(p) != null }
         // Its last line may still be on its way to the file.
@@ -416,6 +418,78 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         )
     }
 
+    // ---------- hide.me ----------
+
+    /**
+     * hide.me with the user's own account (see HideMe): WireGuard to one of its free servers, in
+     * libamnezia.so's own network stack, as a local SOCKS port. Through another way (`o.through`) it
+     * only goes inside one that carries UDP; then the WireGuard packets and hide.me's API both go
+     * through it. Straight, its API is asked straight first, and through another of Bulldozer's
+     * ways when nothing of hide.me's answers; WireGuard itself still goes straight.
+     */
+    fun openHideMe(location: String, o: Options): Opened {
+        if (HideMe.user(context) == null) throw IOException("Sign in to hide.me first, on the Servers page")
+        if (o.through != null) return startHideMe(location, o, null, o.through)
+        try {
+            return startHideMe(location, o, null)
+        } catch (e: IOException) {
+            if (o.cancelled() || !e.message.orEmpty().contains("didn't answer")) throw e
+        }
+        note("hide.me: its servers don't answer straight from here, so Bulldozer asks them through another way")
+        val route = Proton.apiRoute(context, o.cancelled, who = "hide.me") ?: throw IOException("hide.me: none of Bulldozer's ways reached hide.me")
+        return try {
+            startHideMe(location, o, route.port)
+        } finally {
+            route.stop()
+        }
+    }
+
+    private fun startHideMe(location: String, o: Options, via: Int?, through: Int? = null): Opened {
+        if (!HideMe.exe(context).exists()) throw IOException("this build has no libamnezia.so")
+        val port = Programs.freePort()
+        val hosts = HideMe.hostsFor(location, HideMe.known(context))
+        note("hide.me: connecting${if (location.isNotEmpty()) ", leaving from $location" else ""}${through?.let { " through local SOCKS $it" } ?: ""}")
+        val ready = AtomicBoolean(false)
+        val problem = AtomicReference("")
+        val args = listOf(HideMe.exe(context).path, "hideme", "--data", HideMe.dir(context).path, "--hosts", hosts.joinToString(","), "--port", "$port") + Proton.dns(context) +
+            (via?.let { listOf("--via", "127.0.0.1:$it") } ?: emptyList()) +
+            (through?.let { listOf("--relay", "127.0.0.1:$it") } ?: emptyList())
+        val p = run(args) { line ->
+            val t = line.removePrefix("BRIDGE-AMNEZIA ")
+            when {
+                t.startsWith("READY") -> {
+                    ready.set(true)
+                    note("hide.me: connected (local SOCKS $port)")
+                }
+                t.startsWith("SERVER ") -> note("hide.me: server ${t.removePrefix("SERVER ")}")
+                t.startsWith("ERROR ") -> {
+                    problem.set(t.removePrefix("ERROR "))
+                    note("[hide.me] $t")
+                }
+                else -> note("[hide.me] ${t.take(300)}")
+            }
+        }
+        val until = System.currentTimeMillis() + HIDEME_READY_MS
+        while (System.currentTimeMillis() < until && !o.cancelled() && Programs.exitCode(p) == null) {
+            if (ready.get() && Net.pingThroughSocks(port, 10_000)) return Opened(port, p) { end(p) }
+            Thread.sleep(250)
+        }
+        val ended = Programs.exitCode(p) != null
+        if (ended) Programs.pause(300) { problem.get().isNotEmpty() }
+        end(p)
+        if (o.cancelled()) throw IOException("cancelled")
+        // hide.me no longer takes the sign-in (a changed password, or a token that ran out): signing in again helps.
+        if (problem.get().startsWith("SIGNIN ")) throw IOException("hide.me: sign in again on the Servers page (${problem.get().removePrefix("SIGNIN ").take(160)})")
+        throw IOException(
+            when {
+                problem.get().isNotEmpty() -> "hide.me: ${problem.get().take(200)}"
+                ended -> "hide.me stopped"
+                ready.get() -> "hide.me connected, but nothing passed through it"
+                else -> "hide.me did not connect within ${HIDEME_READY_MS / 1000} s"
+            },
+        )
+    }
+
     // ---------- Tor ----------
 
     /** Straight to Tor, over obfs4 and webtunnel bridges that answered, and over its two ways that look like other traffic; `startsAt` is when each begins if none is known to work here. */
@@ -645,6 +719,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         /** A Go crash's first line: what killed it. */
         private val LANTERN_CRASH = Regex("^(panic:|fatal error:|runtime: |SIGSEGV|signal )")
         private const val PROTON_READY_MS = 130_000L
+        private const val HIDEME_READY_MS = 120_000L
         private const val LANTERN_PLACES_MS = 95_000L
 
         /** Tor with its own start, and inside another tunnel. */
@@ -666,6 +741,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 WayKind.Tor -> File(libs, "libtor.so").exists()
                 WayKind.Lantern -> File(libs, "liblantern.so").exists()
                 WayKind.Proton -> File(libs, "libproton.so").exists()
+                WayKind.HideMe -> File(libs, "libamnezia.so").exists()
                 WayKind.Warp -> WarpRunner.isAvailable(context)
                 WayKind.Psiphon -> WarpRunner.isAvailable(context) && File(libs, "libpsiphon.so").exists()
                 WayKind.Firefox -> FoxCore.isAvailable(context)

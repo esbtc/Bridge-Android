@@ -3,7 +3,8 @@
 # from the app's library folder, so they go there under libraries' names, like Xray and Aether:
 #   libfree.so      Bridge's own client for Opera's and VeePN's free services and VPN Gate (native/free)
 #   libproton.so    Bridge's own client for Proton VPN with the user's own account (native/proton)
-#   libamnezia.so   Bulldozer's client for AmneziaWG and WireGuard configs of the user's own (native/amnezia)
+#   libamnezia.so   Bulldozer's client for AmneziaWG and WireGuard configs of the user's own, and for hide.me
+#                   with the user's own account (native/amnezia)
 #   libhello.so     Bridge's own relay that hides WARP's server name from the firewall (native/hello)
 #   libtor.so, liblyrebird.so   Tor and its bridges' program, unmodified, from the Tor Project's
 #                   Tor Expert Bundle for Android, checked against the release's own hashes
@@ -68,6 +69,14 @@ For AmneziaVPN vpn:// keys, how Amnezia's API is asked follows the AmneziaVPN ap
   GPL-3.0) and get_amnezia_free (codeberg.org/mark22k/get_amnezia_free); the gateway's public key is the one
   github.com/asciimoth/wgo (MIT) pins from AmneziaVPN 5.0.1.5.
 Amnezia and AmneziaWG are the Amnezia team's names. Bulldozer is not made, sponsored or endorsed by them.
+NOTE
+cat > "$licenses/HIDEME-SOURCE.txt" <<NOTE
+hide.me in Bulldozer: part of libamnezia.so (GPL-3.0-or-later), source in native/amnezia/hideme.go. It signs in
+  with the user's own hide.me account and connects to hide.me's free WireGuard servers, written for Bulldozer from
+  the key-exchange protocol hide.me documents in its open-source Linux client (github.com/eventure/hide.client.linux,
+  GPL-2.0); none of that client's code is used. hide.me's root certificate (its CA.pem, a public certificate) is
+  included to check that the servers are hide.me's.
+hide.me is a trademark of eVenture Ltd.; Bulldozer is not made, sponsored or endorsed by eVenture or hide.me.
 NOTE
 cp "$(cd native/amnezia && "$go" list -m -f '{{.Dir}}' github.com/amnezia-vpn/amneziawg-go/v3)/LICENSE" "$licenses/LICENSE-MIT-amneziawg-go.txt"
 cat > "$licenses/FREE-SOURCE.txt" <<NOTE

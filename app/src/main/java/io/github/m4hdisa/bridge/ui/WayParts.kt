@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.m4hdisa.bridge.AppModel
 import io.github.m4hdisa.bridge.Fox
+import io.github.m4hdisa.bridge.HideMe
 import io.github.m4hdisa.bridge.Hop
 import io.github.m4hdisa.bridge.OwnRelay
 import io.github.m4hdisa.bridge.Pings
@@ -131,6 +132,10 @@ fun WayMark(kind: WayKind, size: Dp = 22.dp) {
                 }
                 drawPath(v, Color.White, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
+            // Bulldozer's own simple mark, not hide.me's logo.
+            WayKind.HideMe -> Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF2E6FD8)), contentAlignment = Alignment.Center) {
+                Text("h", fontSize = (size.value * 0.62f).sp, lineHeight = (size.value * 0.7f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
         }
     }
 }
@@ -162,6 +167,10 @@ fun placesOf(model: AppModel, kind: WayKind): List<PlaceOption> {
             PlaceOption(it, it, countryName(it))
         }
         WayKind.Proton -> listOf(fastest) + model.offered[kind].orEmpty().map { it.code }.distinct().map { PlaceOption(it, it, countryName(it)) }
+        // hide.me's free locations: its own list once asked, else the ones it listed when this was written.
+        WayKind.HideMe -> listOf(fastest) + (model.offered[kind]?.ifEmpty { null } ?: HideMe.asFree(HideMe.FREE)).distinctBy { it.code }.map { p ->
+            PlaceOption(p.code, p.code, countryName(p.code), p.name.takeIf { it.isNotEmpty() && !it.equals(countryName(p.code), true) })
+        }
         WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate -> listOf(fastest) + model.offered[kind].orEmpty().distinctBy { it.code }.map { p ->
             val country = p.country?.let { countryName(it) }
             PlaceOption(p.code, p.country, country ?: p.name, p.name.takeIf { country != null && it.isNotEmpty() && !it.equals(country, true) })
@@ -275,6 +284,7 @@ private fun Places(model: AppModel, kind: WayKind, chosen: String, onChoose: (St
 fun usable(model: AppModel, kind: WayKind) = when (kind) {
     WayKind.Firefox -> model.foxAccounts?.any { it.ready } == true
     WayKind.Proton -> model.protonUser != null
+    WayKind.HideMe -> model.hidemeUser != null
     else -> true
 }
 
@@ -284,6 +294,7 @@ fun failedInTest(model: AppModel, kind: WayKind): Boolean = model.wayTest?.takeI
 private fun networkLine(model: AppModel, kind: WayKind): String? = when {
     kind == WayKind.Firefox -> stringResource(if (usable(model, kind)) R.string.way_uses_data else R.string.way_needs_account)
     kind == WayKind.Proton && !usable(model, kind) -> stringResource(R.string.proton_needs_account)
+    kind == WayKind.HideMe && !usable(model, kind) -> stringResource(R.string.hideme_needs_account)
     failedInTest(model, kind) -> stringResource(R.string.way_failed_test)
     else -> null
 }

@@ -94,6 +94,7 @@ import io.github.m4hdisa.bridge.WayKind
 import io.github.m4hdisa.bridge.R
 import io.github.m4hdisa.bridge.Pings
 import io.github.m4hdisa.bridge.Server
+import io.github.m4hdisa.bridge.ShareLink
 import io.github.m4hdisa.bridge.Subscription
 import io.github.m4hdisa.bridge.Warp
 import io.github.m4hdisa.bridge.Ways
@@ -306,6 +307,13 @@ private fun throughChoices(model: AppModel): List<String?> = buildList {
     for (kind in Ways.FREE) if (kind in model.ways && usable(model, kind)) add(Ways.idOf(kind))
 }
 
+/**
+ * Whether a relay choice (one of throughChoices) carries UDP, which an AmneziaWG or WireGuard config
+ * needs: WARP and Firefox VPN do (Ways.CARRIES_UDP); Auto may pick one that carries TCP only. The user's
+ * own configs as relays (OwnRelay, through Xray's SOCKS port with UDP on) carry it too.
+ */
+internal fun relayCarriesUdp(id: String): Boolean = Ways.kindOf(id)?.let { it in Ways.CARRIES_UDP } ?: false
+
 /** A relay's mark: straight, Auto, a free way, or one of the user's configs (its flag). */
 @Composable
 private fun throughMark(id: String?, model: AppModel? = null) {
@@ -370,6 +378,8 @@ private fun relayOf(model: AppModel, server: Server): String? = when (val own = 
 @Composable
 private fun ConfigRelaySheet(model: AppModel, server: Server, onDone: () -> Unit) {
     val own = model.serverRelays[server.id]
+    // AmneziaWG and WireGuard are UDP: only relays that carry UDP can take them (see relayCarriesUdp).
+    val udp = remember(server.link) { runCatching { ShareLink.parse(server.link).usesAmnezia }.getOrDefault(false) }
     val others = model.servers.filter { it.id != server.id && OwnRelay.usable(it) }
     @Composable
     fun row(choice: String?, mark: @Composable () -> Unit, title: String, line: String?) {
@@ -400,7 +410,7 @@ private fun ConfigRelaySheet(model: AppModel, server: Server, onDone: () -> Unit
             row(null, { throughMark(model.through) }, stringResource(R.string.config_relay_default), stringResource(R.string.config_relay_default_line, now))
         }
         item { row(Store.STRAIGHT, { throughMark(null) }, stringResource(R.string.through_straight), null) }
-        items(throughChoices(model).filterNotNull()) { id ->
+        items(throughChoices(model).filterNotNull().filter { !udp || relayCarriesUdp(it) }) { id ->
             row(id, { throughMark(id) }, throughName(id), if (id == Ways.AUTO_FREE) stringResource(R.string.way_relay_auto_hint) else null)
         }
         if (others.isNotEmpty()) item {

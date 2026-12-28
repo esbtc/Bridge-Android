@@ -161,7 +161,7 @@
     <string name="about">درباره</string>
     <string name="version">نسخه‌ی %1$s</string>
     <string name="fork_credit">Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android\n\nبولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. کانفیگ‌های AmneziaWG و WireGuard را با amneziawg-go (MIT، github.com/amnezia-vpn/amneziawg-go) به آن افزوده است.</string>
-    <string name="credits">Bridge ساخته‌ی m4hdisa: github.com/m4hdisa/Bridge-Android. نرم‌افزار آزاد با مجوز GPL-3.0 و شرط‌های افزوده (ADDITIONAL-TERMS.md): هر نسخه‌ی کپی باید همین نام سازنده را نگه دارد و نام و آیکون خودش را داشته باشد. با sing-box (GPL-3.0-or-later)، Xray (MPL-2.0) برای WARP رایگان، Aether (AGPL-3.0) و Psiphon (GPL-3.0)، و برای Firefox VPN، هسته‌ی Arman VPN (GPL-3.0، github.com/armanlife/arman-vpn-client) کار می‌کند، همه بدون تغییر. Tor و پل‌هایش بدون تغییر از پروژه‌ی Tor می‌آیند؛ Lantern با هسته‌ی کلاینت خود Lantern، یعنی radiance (GPL-3.0، github.com/getlantern/radiance)، بدون تغییر کار می‌کند و ساخته یا تأییدشده‌ی Lantern نیست؛ برای Opera، VeePN و VPN Gate برنامه‌ی خود Bridge به کار می‌رود که روی gVisor (Apache-2.0) ساخته شده. Firefox VPN ساخته، متعلق یا تأییدشده‌ی موزیلا نیست. کد QR: ZXing (Apache-2.0). فونت‌ها: Geist و وزیرمتن (SIL OFL 1.1). آیکون‌ها: Lucide (ISC) و Phosphor (MIT). Bridge با این پروژه‌ها ارتباطی ندارد.</string>
+    <string name="credits">Bridge ساخته‌ی m4hdisa: github.com/m4hdisa/Bridge-Android. نرم‌افزار آزاد با مجوز GPL-3.0 و شرط‌های افزوده (ADDITIONAL-TERMS.md): هر نسخه‌ی کپی باید همین نام سازنده را نگه دارد و نام و آیکون خودش را داشته باشد. با sing-box (GPL-3.0-or-later)، Xray (MPL-2.0) برای WARP رایگان، Aether (AGPL-3.0) و Psiphon (GPL-3.0)، و برای Firefox VPN، هسته‌ی Arman VPN (GPL-3.0، github.com/armanlife/arman-vpn-client) کار می‌کند، همه بدون تغییر. Tor و پل‌هایش بدون تغییر از پروژه‌ی Tor می‌آیند؛ Lantern با هسته‌ی کلاینت خود Lantern، یعنی radiance (GPL-3.0، github.com/getlantern/radiance)، بدون تغییر کار می‌کند و ساخته یا تأییدشده‌ی Lantern نیست؛ برای Opera، VeePN و VPN Gate برنامه‌ی خود Bridge به کار می‌رود که روی gVisor (Apache-2.0) ساخته شده. Firefox VPN ساخته، متعلق یا تأییدشده‌ی موزیلا نیست. به hide.me با برنامه‌ی خود Bulldozer و حساب خود کاربر وصل می‌شود؛ hide.me نشان تجاری eVenture است و آن را تأیید نکرده. کد QR: ZXing (Apache-2.0). فونت‌ها: Geist و وزیرمتن (SIL OFL 1.1). آیکون‌ها: Lucide (ISC) و Phosphor (MIT). Bridge با این پروژه‌ها ارتباطی ندارد.</string>
     <string name="privacy_title">حریم خصوصی</string>
     <string name="privacy_hint">سرورها و تنظیمات شما روی همین گوشی می‌مانند. Bridge هیچ اطلاعاتی درباره‌ی شما جایی نمی‌فرستد.</string>
     <string name="no_servers">اول یک سرور اضافه کنید</string>
@@ -451,6 +451,18 @@
     <string name="proton_stop_question">ورود متوقف شود؟</string>
     <string name="proton_stop">توقف</string>
     <string name="proton_keep_going">ادامه</string>
+    <string name="way_hideme">hide.me با حساب hide.me خودتان؛ حساب رایگان کافی است.</string>
+    <string name="way_hideme_more">سرورهای WireGuard رایگان hide.me (۷ مکان)، با حساب hide.me خودتان. Bulldozer فقط توکن ورود hide.me را نگه می‌دارد و رمز شما را هرگز ذخیره نمی‌کند. حساب رایگان هم‌زمان فقط یک دستگاه را می‌پذیرد. WireGuard از UDP استفاده می‌کند: داخل راه دیگر فقط WARP یا Firefox VPN آن را می‌برند، و بعضی شبکه‌ها آن را می‌بندند. hide.me نشان تجاری eVenture است؛ ساخته یا تأییدشده‌ی hide.me نیست.</string>
+    <string name="hideme_needs_account">حساب hide.me می‌خواهد</string>
+    <string name="hideme_user">نام کاربری hide.me</string>
+    <string name="hideme_sign_in">ورود به hide.me</string>
+    <string name="hideme_routing">hide.me از اینجا مستقیم جواب نمی‌دهد؛ از راه دیگری به آن می‌رسیم…</string>
+    <string name="hideme_signed_in_toast">وارد hide.me شدید</string>
+    <string name="hideme_create">حساب ندارید؟ در member.hide.me یک حساب رایگان بسازید</string>
+    <string name="hideme_create_note">(طرح Free را انتخاب کنید: یک ایمیل می‌خواهد، بعد همان‌جا نام کاربری و رمز خودتان را انتخاب می‌کنید.)</string>
+    <string name="hideme_via_note">فقط برای رسیدن به سرورهای hide.me هنگام ورود، وقتی مستقیم جواب نمی‌دهند. «خودکار» اول اینترنت خود شما، بعد کانفیگ‌های شما، WARP و بقیه‌ی راه‌های رایگان را امتحان می‌کند.</string>
+    <string name="hideme_err_password">hide.me این نام کاربری یا رمز را نپذیرفت.</string>
+    <string name="hideme_err_unreachable">هیچ‌کدام از راه‌های Bulldozer از این شبکه به hide.me نرسید.</string>
     <string name="password_show">نمایش</string>
     <string name="password_hide">پنهان</string>
     <string name="way_no_udp">تماس‌ها و بازی‌هایی که UDP می‌خواهند کار نمی‌کنند.</string>

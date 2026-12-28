@@ -59,6 +59,23 @@ class WaysTest {
     }
 
     @Test
+    fun `hide me is WireGuard too, so it only goes inside the ways that carry UDP`() {
+        assertTrue(WayKind.HideMe in Ways.NEEDS_UDP)
+        assertEquals(WayKind.HideMe, WayKind.of("hideme"))
+        assertEquals("way:hideme", Ways.idOf(WayKind.HideMe))
+        assertEquals(listOf(null, WayKind.Warp), Ways.relayOrder(WayKind.HideMe))
+        for (kind in WayKind.entries) assertTrue(WayKind.HideMe !in Ways.relayOrder(kind))
+        assertTrue(Ways.canNest(WayKind.Warp, WayKind.HideMe))
+        assertTrue(Ways.canNest(WayKind.Firefox, WayKind.HideMe))
+        for (k in WayKind.entries.filter { it !in Ways.CARRIES_UDP }) assertFalse("$k", Ways.canNest(k, WayKind.HideMe))
+        val pairs = Ways.toTest(WayKind.entries).filter { it.size == 2 && WayKind.HideMe in it.map { h -> h.kind } }
+        assertTrue(pairs.isNotEmpty() && pairs.all { it[1].kind == WayKind.HideMe && it[0].kind in Ways.CARRIES_UDP })
+        assertEquals(listOf(Hop(WayKind.Warp), Hop(WayKind.HideMe)), Ways.pickInChain(listOf(Hop(WayKind.Opera), Hop(WayKind.Tor)), 1, WayKind.HideMe))
+        // Last in Auto, after Proton VPN: it needs the user's own account.
+        assertEquals(WayKind.HideMe, Ways.autoOrder(null).last())
+    }
+
+    @Test
     fun `the full test tries each alone, then the good combinations`() {
         val all = Ways.toTest(WayKind.entries)
         assertEquals(WayKind.entries.size, all.count { it.size == 1 })

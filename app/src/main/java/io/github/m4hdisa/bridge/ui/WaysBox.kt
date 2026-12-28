@@ -76,6 +76,7 @@ import io.github.m4hdisa.bridge.Server
 import io.github.m4hdisa.bridge.Store
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import io.github.m4hdisa.bridge.HideMe
 import io.github.m4hdisa.bridge.Hop
 import io.github.m4hdisa.bridge.Proton
 import io.github.m4hdisa.bridge.R
@@ -141,6 +142,7 @@ private fun lineOf(kind: WayKind) = when (kind) {
     WayKind.VpnGate -> R.string.way_vpngate
     WayKind.Lantern -> R.string.way_lantern
     WayKind.Proton -> R.string.way_proton
+    WayKind.HideMe -> R.string.way_hideme
     else -> R.string.way_tor
 }
 
@@ -152,6 +154,7 @@ private fun moreOf(kind: WayKind) = when (kind) {
     WayKind.VpnGate -> R.string.way_vpngate_more
     WayKind.Lantern -> R.string.way_lantern_more
     WayKind.Proton -> R.string.way_proton_more
+    WayKind.HideMe -> R.string.way_hideme_more
     else -> R.string.way_tor_more
 }
 
@@ -179,6 +182,7 @@ fun autoFreeLine(model: AppModel): String =
 internal fun wayTileLine(model: AppModel, kind: WayKind): String = when {
     failedInTest(model, kind) -> stringResource(R.string.way_failed_test)
     kind == WayKind.Proton && model.protonUser == null -> stringResource(R.string.proton_needs_account)
+    kind == WayKind.HideMe && model.hidemeUser == null -> stringResource(R.string.hideme_needs_account)
     else -> placeOption(model, kind, model.placeOf(kind)).title
 }
 
@@ -189,9 +193,10 @@ internal fun WayDetails(model: AppModel, kind: WayKind, onPick: (WayPick) -> Uni
         Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(lineOf(kind)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 4.dp))
             if (kind == WayKind.Proton) ProtonAccount(model)
-            if (kind != WayKind.Proton || model.protonUser != null) ChoiceRow(stringResource(R.string.way_location), placeOption(model, kind, model.placeOf(kind))) { onPick(WayPick.Place(kind)) }
+            if (kind == WayKind.HideMe) HideMeAccount(model)
+            if (kind !in Ways.NEEDS_ACCOUNT || usable(model, kind)) ChoiceRow(stringResource(R.string.way_location), placeOption(model, kind, model.placeOf(kind))) { onPick(WayPick.Place(kind)) }
             AdvancedPart(model, kind, onPick)
-            val udp = if (kind == WayKind.Psiphon || kind == WayKind.VpnGate || kind == WayKind.Proton) "" else " " + stringResource(R.string.way_no_udp)
+            val udp = if (kind == WayKind.Psiphon || kind == WayKind.VpnGate || kind == WayKind.Proton || kind == WayKind.HideMe) "" else " " + stringResource(R.string.way_no_udp)
             Text(stringResource(moreOf(kind)) + udp, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
             if (kind == WayKind.Tor) TorBridges(model)
         }
@@ -364,9 +369,78 @@ private fun ProtonAccount(model: AppModel) {
     Text(stringResource(R.string.proton_create_note), style = note, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
+/** Signing in to hide.me with the user's own account; only hide.me's token is kept, never the password. */
+@Composable
+private fun HideMeAccount(model: AppModel) {
+    val user = model.hidemeUser
+    if (user != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.proton_signed_in, user), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            OutlineButton(stringResource(R.string.proton_sign_out), { model.hidemeSignOut() }, height = 34.dp)
+        }
+        return
+    }
+    val step = model.hidemeStep
+    var name by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    val field = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, color = Bridge.foreground)
+    val note = MaterialTheme.typography.bodySmall
+    val working = step is HideMe.Step.Working || step is HideMe.Step.Routing
+    val viaContext = LocalContext.current
+    val viaStore = remember { Store(viaContext) }
+    val ownRelays = remember { viaStore.servers.filter { OwnRelay.usable(it) } }
+    var via by remember { mutableStateOf(viaStore.hidemeSignInVia.let { v -> if (v.startsWith("server:") && ownRelays.none { "server:${it.id}" == v }) "auto" else v }) }
+    fun signIn() {
+        if (working || name.isBlank() || password.isEmpty()) return
+        model.hidemeSignIn(name, password, via)
+        password = ""
+    }
+    OutlinedTextField(
+        name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.hideme_user)) }, textStyle = field, singleLine = true, enabled = !working,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+    )
+    OutlinedTextField(
+        password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.proton_password)) }, textStyle = field, singleLine = true, enabled = !working,
+        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            TextButton({ showPassword = !showPassword }) { Text(stringResource(if (showPassword) R.string.password_hide else R.string.password_show), color = Bridge.brand) }
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { signIn() }),
+    )
+    ProtonSignInVia(via, ownRelays, enabled = !working, note = stringResource(R.string.hideme_via_note)) { v -> via = v; viaStore.hidemeSignInVia = v }
+    if (step is HideMe.Step.Failed) Text(stringResource(R.string.proton_failed, hidemeWhy(step)), style = note, color = Bridge.warning, modifier = Modifier.padding(horizontal = 4.dp))
+    if (step is HideMe.Step.Routing) {
+        step.via?.let { Text(stringResource(R.string.proton_routing_via, it), style = note, modifier = Modifier.padding(horizontal = 4.dp)) }
+        Text(stringResource(R.string.proton_routing_slow), style = note, color = Bridge.mutedForeground, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+    PrimaryButton(stringResource(if (step is HideMe.Step.Routing) R.string.hideme_routing else if (working) R.string.proton_signing_in else R.string.hideme_sign_in), { signIn() }, Modifier.fillMaxWidth(), enabled = !working && name.isNotBlank() && password.isNotEmpty())
+    if (working) OutlineButton(stringResource(R.string.cancel), { model.hidemeCancel() }, Modifier.fillMaxWidth())
+    val context = LocalContext.current
+    Text(
+        stringResource(R.string.hideme_create),
+        style = note,
+        color = Bridge.brand,
+        modifier = Modifier.padding(horizontal = 4.dp).clickable {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(HideMe.SIGN_UP_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
+    )
+    Text(stringResource(R.string.hideme_create_note), style = note, modifier = Modifier.padding(horizontal = 4.dp))
+}
+
+/** Why signing in to hide.me didn't work, in the user's language where it is known. */
+@Composable
+private fun hidemeWhy(f: HideMe.Step.Failed): String = when (f.code) {
+    HideMe.WRONG -> stringResource(R.string.hideme_err_password)
+    HideMe.UNREACHABLE -> stringResource(R.string.hideme_err_unreachable)
+    HideMe.TIMED_OUT -> stringResource(R.string.proton_err_timed_out)
+    else -> f.why
+}
+
 /** What the sign-in goes through: Automatic, the user's own internet, one of Bridge's ways or one of their configs. */
 @Composable
-private fun ProtonSignInVia(via: String, own: List<Server>, enabled: Boolean, onPick: (String) -> Unit) {
+private fun ProtonSignInVia(via: String, own: List<Server>, enabled: Boolean, note: String = stringResource(R.string.proton_via_note), onPick: (String) -> Unit) {
     val choices = listOf("auto" to stringResource(R.string.proton_via_auto), "direct" to stringResource(R.string.proton_via_direct)) +
         listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Lantern, WayKind.Tor).map { it.id to it.label } +
         own.map { "server:${it.id}" to it.name }
@@ -384,7 +458,7 @@ private fun ProtonSignInVia(via: String, own: List<Server>, enabled: Boolean, on
                 for ((value, name) in choices) DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(value) })
             }
         }
-        Text(stringResource(R.string.proton_via_note), style = MaterialTheme.typography.bodySmall, color = Bridge.muted)
+        Text(note, style = MaterialTheme.typography.bodySmall, color = Bridge.muted)
     }
 }
 

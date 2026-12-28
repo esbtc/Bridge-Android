@@ -1,0 +1,197 @@
+[
+ {
+  "id": 485,
+  "hostname": "al-v4.hideservers.net",
+  "flag": "al",
+  "displayName": "Albania",
+  "geo": {
+   "lat": 41.3271,
+   "lon": 19.8202,
+   "cityName": "Tirana",
+   "countryCode": "AL",
+   "continent": "EU"
+  },
+  "tags": [
+   "upgrade",
+   "no-ping"
+  ]
+ },
+ {
+  "id": 5,
+  "hostname": "au-v4.hideservers.net",
+  "flag": "au",
+  "displayName": "Australia",
+  "geo": {
+   "countryCode": "AU",
+   "continent": "OC"
+  },
+  "tags": [
+   "upgrade",
+   "non-p2p",
+   "no-ping",
+   "10g"
+  ],
+  "children": [
+   {
+    "id": 147,
+    "hostname": "melbourne-v4.hideservers.net",
+    "flag": "au",
+    "displayName": "Melbourne",
+    "tags": [
+     "upgrade",
+     "no-ping",
+     "10g"
+    ],
+    "geo": {
+     "lat": -37.8225,
+     "lon": 144.915,
+     "cityName": "Melbourne",
+     "countryCode": "AU",
+     "continent": "OC"
+    }
+   },
+   {
+    "id": 250,
+    "hostname": "perth-v4.hideservers.net",
+    "flag": "au",
+    "displayName": "Perth",
+    "tags": [
+     "upgrade",
+     "no-ping"
+    ],
+    "geo": {
+     "lat": -31.9559,
+     "lon": 115.795,
+     "cityName": "Perth",
+     "countryCode": "AU",
+     "continent": "OC"
+    }
+   },
+   {
+    "id": 156,
+    "hostname": "sydney-v4.hideservers.net",
+    "flag": "au",
+    "displayName": "Sydney",
+    "tags": [
+     "upgrade",
+     "no-ping",
+     "10g"
+    ],
+    "geo": {
+     "lat": -33.9216,
+     "lon": 151.188,
+     "cityName": "Sydney",
+     "countryCode": "AU",
+     "continent": "OC"
+    }
+   }
+  ]
+ },
+ {
+  "id": 590,
+  "hostname": "free-fi-v4.hideservers.net",
+  "flag": "fi",
+  "displayName": "Finland - Free",
+  "tags": [
+   "free",
+   "no-geo",
+   "no-best"
+  ],
+  "geo": {
+   "lat": 60.342,
+   "lon": 25.0293,
+   "cityName": "Helsinki",
+   "countryCode": "FI",
+   "continent": "EU"
+  }
+ },
+ {
+  "id": 425,
+  "hostname": "free-fr-v4.hideservers.net",
+  "flag": "fr",
+  "displayName": "France - Free",
+  "tags": [
+   "free"
+  ],
+  "geo": {
+   "lat": 48.8566,
+   "lon": 2.35,
+   "cityName": "Paris",
+   "countryCode": "FR",
+   "continent": "EU"
+  }
+ },
+ {
+  "id": 320,
+  "hostname": "free-de-v4.hideservers.net",
+  "flag": "de",
+  "displayName": "Germany - Free",
+  "tags": [
+   "free"
+  ],
+  "geo": {
+   "lat": 50.1109,
+   "lon": 8.6821,
+   "cityName": "Frankfurt",
+   "countryCode": "DE",
+   "continent": "EU"
+  }
+ },
+ {
+  "id": 51,
+  "hostname": "free-nl-v4.hideservers.net",
+  "flag": "nl",
+  "displayName": "Netherlands - Free",
+  "tags": [
+   "free"
+  ],
+  "geo": {
+   "lat": 52.3792,
+   "lon": 4.89943,
+   "cityName": "Amsterdam",
+   "countryCode": "NL",
+   "continent": "EU"
+  }
+ },
+ {
+  "id": 610,
+  "hostname": "free-ch-v4.hideservers.net",
+  "flag": "ch",
+  "displayName": "Switzerland - Free",
+  "geo": {
+   "countryCode": "CH",
+   "continent": "EU"
+  },
+  "tags": [
+   "free"
+  ]
+ },
+ {
+  "id": 600,
+  "hostname": "free-uk-v4.hideservers.net",
+  "flag": "gb",
+  "displayName": "United Kingdom - Free",
+  "geo": {
+   "countryCode": "GB",
+   "continent": "EU"
+  },
+  "tags": [
+   "free",
+   "no-best"
+  ]
+ },
+ {
+  "id": 275,
+  "hostname": "free-us-v4.hideservers.net",
+  "flag": "us",
+  "displayName": "United States - Free",
+  "geo": {
+   "countryCode": "US",
+   "continent": "NA"
+  },
+  "tags": [
+   "free",
+   "non-p2p"
+  ]
+ }
+]

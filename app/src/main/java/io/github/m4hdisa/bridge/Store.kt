@@ -290,6 +290,10 @@ class Store(context: Context) {
         get() = prefs.getString("protonSignInVia", "auto") ?: "auto"
         set(value) = prefs.edit().putString("protonSignInVia", value).apply()
 
+    var hidemeSignInVia: String
+        get() = prefs.getString("hidemeSignInVia", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("hidemeSignInVia", value).apply()
+
     var includeSelf: Boolean
         get() = prefs.getBoolean("includeSelf", false)
         set(value) = prefs.edit().putBoolean("includeSelf", value).apply()

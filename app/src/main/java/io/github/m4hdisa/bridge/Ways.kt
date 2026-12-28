@@ -19,6 +19,7 @@ enum class WayKind(val label: String, val id: String) {
     VpnGate("VPN Gate", "vpngate"),
     Lantern("Lantern", "lantern"),
     Proton("Proton VPN", "proton"),
+    HideMe("hide.me", "hideme"),
     Tor("Tor", "tor"),
     ;
 
@@ -76,9 +77,9 @@ object Ways {
 
     /**
      * The order Auto tries the free ways in, the one that worked last time first. Never Firefox VPN, which
-     * spends the user's monthly data with Mozilla; Proton VPN only with the user's own account, last.
+     * spends the user's monthly data with Mozilla; Proton VPN and hide.me only with the user's own account, last.
      */
-    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton)
+    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton, WayKind.HideMe)
 
     fun autoOrder(last: WayKind?): List<WayKind> = listOfNotNull(last?.takeIf { it in AUTO_ORDER }) + AUTO_ORDER.filter { it != last }
 
@@ -118,13 +119,16 @@ object Ways {
     }
 
     /** The networks with a row of their own on the Servers page, besides Free WARP and Firefox VPN. */
-    val FREE = listOf(WayKind.Psiphon, WayKind.Lantern, WayKind.Proton, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
+    val FREE = listOf(WayKind.Psiphon, WayKind.Lantern, WayKind.Proton, WayKind.HideMe, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
 
     /**
-     * Ways that need UDP on the way to their servers: Proton VPN is WireGuard. They only go inside the
+     * Ways that need UDP on the way to their servers: Proton VPN and hide.me are WireGuard. They only go inside the
      * ways in CARRIES_UDP (and the user's own servers); Psiphon, Opera, VeePN, 1VPN, Tor and Lantern carry TCP only.
      */
-    val NEEDS_UDP = setOf(WayKind.Proton)
+    val NEEDS_UDP = setOf(WayKind.Proton, WayKind.HideMe)
+
+    /** Ways that need the user's own account signed in before they can be used. */
+    val NEEDS_ACCOUNT = setOf(WayKind.Proton, WayKind.HideMe)
 
     /**
      * Ways whose automatic relay is the phone's own line: they go through a relay only when one is chosen.

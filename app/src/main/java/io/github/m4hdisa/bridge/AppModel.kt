@@ -284,7 +284,7 @@ class AppModel(context: Context) {
         work.execute {
             val last = WayTester(app, waysLog) {}.last()
             val bridges = runCatching { freeWays.ownBridges }.getOrDefault(emptyList())
-            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
+            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton, WayKind.HideMe).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
             ui {
                 if (wayTest == null) wayTest = last
                 torBridges = bridges
@@ -1087,7 +1087,7 @@ class AppModel(context: Context) {
 
     /** Asks VeePN, VPN Gate or Lantern for its locations, when they aren't known yet. */
     fun findPlaces(kind: WayKind) {
-        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
+        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton && kind != WayKind.HideMe || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
         if (kind == WayKind.Proton && protonUser == null) return
         findingPlaces = findingPlaces + kind
         work.execute {
@@ -1166,6 +1166,56 @@ class AppModel(context: Context) {
         if (selected == Ways.idOf(WayKind.Proton) && status != VpnState.Status.Stopped) stop()
     }
 
+    // ---------- hide.me ----------
+
+    /** The hide.me account signed in, or null; and where signing in stands. */
+    var hidemeUser by mutableStateOf(HideMe.user(app))
+        private set
+    var hidemeStep by mutableStateOf<HideMe.Step>(HideMe.Step.Idle)
+        private set
+    private var hidemeLogin: HideMe.Login? = null
+
+    fun hidemeSignIn(user: String, password: String, via: String = "auto") {
+        val now = hidemeStep
+        if (user.isBlank() || password.isEmpty() || hidemeLogin != null || (now != HideMe.Step.Idle && now !is HideMe.Step.Failed)) return
+        hidemeStep = HideMe.Step.Working
+        var login: HideMe.Login? = null
+        login = runCatching {
+            HideMe.Login(app, user, password, via) { step, who ->
+                ui {
+                    if (hidemeLogin !== login && login != null) return@ui
+                    hidemeStep = step
+                    if (step is HideMe.Step.Failed) hidemeLogin = null
+                    if (who != null) {
+                        hidemeUser = who
+                        hidemeLogin = null
+                        findPlaces(WayKind.HideMe)
+                        android.widget.Toast.makeText(app, app.getString(R.string.hideme_signed_in_toast), android.widget.Toast.LENGTH_SHORT).show()
+                        val id = Ways.idOf(WayKind.HideMe)
+                        if (selected == id) wayChanged(WayKind.HideMe) else pickWay(id)
+                    }
+                }
+            }
+        }.getOrElse {
+            hidemeStep = HideMe.Step.Failed(it.message ?: "hide.me isn't in this build")
+            null
+        }
+        hidemeLogin = login
+    }
+
+    fun hidemeCancel() {
+        hidemeLogin?.cancel()
+        hidemeLogin = null
+        hidemeStep = HideMe.Step.Idle
+    }
+
+    fun hidemeSignOut() {
+        hidemeCancel()
+        HideMe.signOut(app)
+        hidemeUser = null
+        if (selected == Ways.idOf(WayKind.HideMe) && status != VpnState.Status.Stopped) stop()
+    }
+
     fun changeTorBridges(text: String) {
         work.execute {
             val kept = runCatching { freeWays.setOwnBridges(text) }.getOrDefault(emptyList())
@@ -1182,7 +1232,7 @@ class AppModel(context: Context) {
     fun startWayTest() {
         // Beside a connection it would measure what that left of the line.
         if (tester != null || status != VpnState.Status.Stopped) return
-        val kinds = ways.filter { (it != WayKind.Firefox || foxAccounts?.any { a -> a.ready } == true) && (it != WayKind.Proton || protonUser != null) }
+        val kinds = ways.filter { (it != WayKind.Firefox || foxAccounts?.any { a -> a.ready } == true) && (it != WayKind.Proton || protonUser != null) && (it != WayKind.HideMe || hidemeUser != null) }
         val one = WayTester(app, waysLog) { t -> ui { if (tester != null) wayTest = t } }
         tester = one
         wayTest = WayTest(true, System.currentTimeMillis(), Ways.toTest(kinds).map { WayTry(it) })
