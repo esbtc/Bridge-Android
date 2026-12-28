@@ -1,32 +1,25 @@
 package io.github.m4hdisa.bridge
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 
 /**
  * hide.me with the user's own hide.me account (the free plan is enough), through libamnezia.so's
  * hide.me commands (native/amnezia/hideme.go): it signs in once and keeps only the Access-Token
  * hide.me gives, never the password; each connection makes a WireGuard key of this phone's, asks
- * hide.me's API on the chosen free server for the peer, and runs the tunnel as a local SOCKS port.
+ * hide.me's API on the free plan's one server ([HOST]) for the peer, and runs the tunnel as a local
+ * SOCKS port.
  * Not made, sponsored or endorsed by eVenture Ltd. (hide.me).
  */
 object HideMe {
-    /** One of hide.me's free locations: the country, the server's short name for its API, and its name. */
-    data class Place(val code: String, val host: String, val name: String, val city: String = "")
-
-    /** The free locations as hide.me listed them on 2026-12-28, until it gives its own list. */
-    val FREE = listOf(
-        Place("NL", "free-nl-v4", "Netherlands", "Amsterdam"),
-        Place("DE", "free-de-v4", "Germany", "Frankfurt"),
-        Place("FR", "free-fr-v4", "France", "Paris"),
-        Place("CH", "free-ch-v4", "Switzerland"),
-        Place("FI", "free-fi-v4", "Finland", "Helsinki"),
-        Place("GB", "free-uk-v4", "United Kingdom"),
-        Place("US", "free-us-v4", "United States"),
-    )
+    /**
+     * The free plan's one location, "Unlimited FREE": hide.me's country servers (those of its public
+     * free list too) are Premium now and refuse a free account's token, so the sign-in and connect
+     * both go here.
+     */
+    const val HOST = "free-unlimited"
+    const val PLACE_NAME = "Unlimited FREE"
 
     /** Where a free account is made: an e-mail, then a user name and a password of one's own. */
     const val SIGN_UP_URL = "https://member.hide.me/en/checkout?plan=free"
@@ -44,10 +37,24 @@ object HideMe {
 
     private fun tokenFile(context: Context) = File(dir(context), "token.json")
 
-    fun placesFile(context: Context) = File(context.filesDir, "free/bridge-places-${WayKind.HideMe.id}.json")
+    /**
+     * The account signed in, or null. A sign-in an older Bulldozer kept (made on a country server
+     * the free plan no longer has, so with no host or another one) is dropped here, with the list of
+     * locations it kept, so the user signs in afresh on free-unlimited.
+     */
+    fun user(context: Context): String? {
+        File(context.filesDir, "free/bridge-places-${WayKind.HideMe.id}.json").takeIf { it.exists() }?.delete()
+        val saved = runCatching { JSONObject(tokenFile(context).readText()) }.getOrNull() ?: return null
+        if (!signedInHere(saved)) {
+            tokenFile(context).delete()
+            note(context, "hide.me: the saved sign-in came from ${saved.optString("host").ifEmpty { "a country server" }}; sign in again")
+            return null
+        }
+        return saved.optString("user").ifEmpty { null }
+    }
 
-    /** The account signed in, or null. */
-    fun user(context: Context): String? = runCatching { JSONObject(tokenFile(context).readText()).optString("user") }.getOrNull()?.ifEmpty { null }
+    /** Whether a saved sign-in (token.json) came from the free plan's server. */
+    fun signedInHere(saved: JSONObject): Boolean = saved.optString("host") == HOST && saved.optString("token").isNotEmpty()
 
     sealed interface Step {
         data object Idle : Step
@@ -61,30 +68,6 @@ object HideMe {
         runCatching { File(context.filesDir, BridgeVpnService.WARP_LOG_FILE).appendText("$text\n") }
     }
 
-    /** The places as libamnezia.so prints them (`[{code, host, name, city}]`); a bad one is left out. */
-    fun parsePlaces(text: String): List<Place> = runCatching {
-        val a = JSONArray(text)
-        (0 until a.length()).mapNotNull { i ->
-            val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val code = o.optString("code").uppercase()
-            val host = o.optString("host").lowercase()
-            if (!Regex("^[A-Z]{2}$").matches(code) || !Regex("^[a-z0-9-]+$").matches(host)) null else Place(code, host, o.optString("name"), o.optString("city"))
-        }
-    }.getOrDefault(emptyList())
-
-    /** As the other networks' places: the country code is the location. */
-    fun asFree(places: List<Place>): List<FreePlace> = places.map { FreePlace(it.code, it.code, it.city.ifEmpty { it.name }) }
-
-    fun known(context: Context): List<Place> = runCatching { parsePlaces(placesFile(context).readText()) }.getOrDefault(emptyList()).ifEmpty { FREE }
-
-    /** The servers to try for `location` (a country code; empty is Auto, every free one in hide.me's order). */
-    fun hostsFor(location: String, places: List<Place>): List<String> {
-        val list = places.ifEmpty { FREE }
-        if (location.isEmpty()) return list.map { it.host }.distinct()
-        val here = list.filter { it.code.equals(location, ignoreCase = true) }.map { it.host }
-        return here.ifEmpty { FREE.filter { it.code.equals(location, ignoreCase = true) }.map { it.host } }.ifEmpty { list.map { it.host } }.distinct()
-    }
-
     fun start(context: Context, args: List<String>): Process {
         val d = dir(context)
         val builder = ProcessBuilder(listOf(exe(context).path) + args + listOf("--data", d.path) + Proton.dns(context)).directory(d).redirectErrorStream(true)
@@ -94,25 +77,8 @@ object HideMe {
         return builder.start()
     }
 
-    /** The output's line for `what` ("OK", "PLACES", "ERROR", "UNREACHABLE"), without its tag. */
+    /** The output's line for `what` ("OK", "ERROR", "UNREACHABLE"), without its tag. */
     private fun line(out: String, what: String) = out.lines().map { it.trim() }.firstOrNull { it.startsWith("BRIDGE-AMNEZIA $what") }?.removePrefix("BRIDGE-AMNEZIA $what")?.trim()
-
-    /** Asks hide.me for its free locations (straight, else through another way), and keeps them. */
-    fun places(context: Context): List<FreePlace> {
-        fun ask(route: Opened?): String {
-            val p = start(context, listOf("hideme-places") + (route?.let { listOf("--via", "127.0.0.1:${it.port}") } ?: emptyList()))
-            return p.inputStream.bufferedReader().readText()
-        }
-        var out = ask(null)
-        if (line(out, "PLACES") == null && line(out, "UNREACHABLE") != null) {
-            val route = Proton.apiRoute(context, { false }, who = "hide.me")
-            out = try { if (route != null) ask(route) else out } finally { route?.stop() }
-        }
-        val places = parsePlaces(line(out, "PLACES") ?: throw IOException(line(out, "ERROR") ?: line(out, "UNREACHABLE") ?: "hide.me gave no locations"))
-        if (places.isEmpty()) throw IOException("hide.me gave no free locations")
-        runCatching { placesFile(context).writeText(JSONArray(places.map { JSONObject().put("code", it.code).put("host", it.host).put("name", it.name).put("city", it.city) }).toString()) }
-        return asFree(places)
-    }
 
     /**
      * One sign-in. hide.me's API is on its VPN servers themselves, so it is tried straight first; when
@@ -162,9 +128,8 @@ object HideMe {
 
         /** One run of the sign-in; null when it worked, else why not. */
         private fun attempt(user: String, password: String): Step.Failed? {
-            val hosts = known(context).map { it.host }.joinToString(",")
             val via = route?.let { listOf("--via", "127.0.0.1:${it.port}") } ?: emptyList()
-            val p = runCatching { start(context, listOf("hideme-login", "--hosts", hosts) + via) }.getOrElse { return Step.Failed(it.message ?: "hide.me isn't in this build") }
+            val p = runCatching { start(context, listOf("hideme-login", "--hosts", HOST) + via) }.getOrElse { return Step.Failed(it.message ?: "hide.me isn't in this build") }
             process = p
             if (cancelled) {
                 p.destroy()

@@ -1,18 +1,21 @@
-// hide.me with the user's own hide.me account (the free plan is enough): this phone makes its own
+// hide.me with the user's own hide.me account (the free plan): this phone makes its own
 // WireGuard key, hide.me's key-exchange API on the VPN server itself (port 432, TLS 1.3 under
 // eVenture's own CA) gives back the peer, and the tunnel runs here as for any WireGuard config.
 // Written for Bulldozer from the protocol as hide.me documents it in its open-source Linux client
 // (github.com/eventure/hide.client.linux: README, rest/*.go and scripts/*.ash); none of its code is
 // used. hide.me is a trademark of eVenture Ltd.; Bulldozer is not made, sponsored or endorsed by it.
 //
-//	libamnezia.so hideme-login  --data DIR --hosts H1,H2 [--via HOST:PORT]
+//	libamnezia.so hideme-login  --data DIR [--via HOST:PORT]
 //	    reads the user name and the password from its input, one line each, and keeps only the
 //	    Access-Token hide.me gives for them (DIR/token.json); prints OK {"user": …}
-//	libamnezia.so hideme-places [--via HOST:PORT]
-//	    hide.me's free locations, from its public server list; prints PLACES [{code, host, name, city}]
-//	libamnezia.so hideme --data DIR --hosts H1,H2 --port P [--via HOST:PORT] [--relay HOST:PORT]
-//	    connects to the first of the hosts that answers and offers the tunnel as a local SOCKS5 port;
-//	    tells hide.me the session ended when it is stopped
+//	libamnezia.so hideme --data DIR --port P [--via HOST:PORT] [--relay HOST:PORT]
+//	    connects and offers the tunnel as a local SOCKS5 port; tells hide.me the session ended when
+//	    it is stopped. A refusal prints ERROR SIGNIN … (the saved sign-in is gone: sign in again) or
+//	    ERROR NOCLIENT … (a fresh sign-in was refused too: the free plan may not take this client).
+//
+// hide.me's free plan has one location only, "Unlimited FREE" (free-unlimited.hideservers.net); the
+// country servers of its public free list are Premium now and refuse a free account's token (401).
+// Both the sign-in and connect go to free-unlimited; --hosts is kept for tests only.
 //
 // --via is a local SOCKS5 port of another way that hide.me's API is reached through; --relay is one
 // that carries UDP, which the WireGuard packets (and the API) then go inside.
@@ -61,9 +64,11 @@ const (
 	hidemeAPIPort   = "432"
 	hidemeAPI       = "v1.0.0"
 	hidemeTLSName   = "hideservers.net"
-	hidemeListURL   = "https://api.hide.me/v1/network/free/en"
 	hidemeAgent     = "Bulldozer (Android)"
 	hidemeTokenFile = "token.json"
+	// The free plan's only server, by the short name the API takes, and its name in hide.me's member area.
+	hidemeFreeHost = "free-unlimited"
+	hidemeFreeName = "Unlimited FREE"
 )
 
 // How long one server gets to answer before the next is tried: a filtered one gives no answer at all.
@@ -80,17 +85,6 @@ func hostWait(via string) time.Duration {
 		return hidemeHostWaitRelayed
 	}
 	return hidemeHostWait
-}
-
-// The free locations as hide.me listed them on 2026-12-28, for when its list can't be fetched.
-var hidemeFreeDefault = []hidemePlace{
-	{"NL", "free-nl-v4", "Netherlands", "Amsterdam"},
-	{"DE", "free-de-v4", "Germany", "Frankfurt"},
-	{"FR", "free-fr-v4", "France", "Paris"},
-	{"CH", "free-ch-v4", "Switzerland", ""},
-	{"FI", "free-fi-v4", "Finland", "Helsinki"},
-	{"GB", "free-uk-v4", "United Kingdom", ""},
-	{"US", "free-us-v4", "United States", ""},
 }
 
 // ---------- the API's messages ----------
@@ -209,71 +203,6 @@ func (p *hidemePeer) conf(private, server string) string {
 	return b.String()
 }
 
-// ---------- the server list ----------
-
-type hidemePlace struct {
-	Code string `json:"code"` // the country, ISO 3166 (GB, not hide.me's "uk")
-	Host string `json:"host"` // the host's short name, as the API takes it: free-nl-v4
-	Name string `json:"name"`
-	City string `json:"city,omitempty"`
-}
-
-type hidemeLocation struct {
-	Hostname    string   `json:"hostname"`
-	Flag        string   `json:"flag"`
-	DisplayName string   `json:"displayName"`
-	Tags        []string `json:"tags"`
-	Geo         struct {
-		CityName    string `json:"cityName"`
-		CountryCode string `json:"countryCode"`
-	} `json:"geo"`
-	Children []hidemeLocation `json:"children"`
-}
-
-// parseFreePlaces picks the locations tagged "free" out of hide.me's server list (a tree: a country
-// may hold cities), the ones it keeps out of its own "best location" ("no-best") last.
-func parseFreePlaces(b []byte) ([]hidemePlace, error) {
-	var all []hidemeLocation
-	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, fmt.Errorf("hide.me's server list can't be read: %v", err)
-	}
-	var best, rest []hidemePlace
-	var walk func([]hidemeLocation)
-	walk = func(ls []hidemeLocation) {
-		for _, l := range ls {
-			free, noBest := false, false
-			for _, t := range l.Tags {
-				free = free || t == "free"
-				noBest = noBest || t == "no-best"
-			}
-			host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(l.Hostname)), hidemeSuffix)
-			if free && host != "" && !strings.ContainsAny(host, "/:") {
-				code := strings.ToUpper(l.Geo.CountryCode)
-				if code == "" {
-					code = strings.ToUpper(l.Flag)
-				}
-				if code == "UK" {
-					code = "GB"
-				}
-				name := strings.TrimSpace(strings.TrimSuffix(l.DisplayName, " - Free"))
-				p := hidemePlace{Code: code, Host: host, Name: name, City: l.Geo.CityName}
-				if noBest {
-					rest = append(rest, p)
-				} else {
-					best = append(best, p)
-				}
-			}
-			walk(l.Children)
-		}
-	}
-	walk(all)
-	out := append(best, rest...)
-	if len(out) == 0 {
-		return nil, errors.New("hide.me's server list has no free location")
-	}
-	return out, nil
-}
-
 // ---------- talking to the API ----------
 
 type hidemeClient struct {
@@ -382,6 +311,7 @@ func stepOf(method string) string {
 // what hide.me said, if it said anything (it usually sends an empty body).
 type errHidemeStatus struct {
 	Step string
+	Host string
 	Code int
 	Body string
 }
@@ -402,7 +332,11 @@ func (e *errHidemeStatus) Error() string {
 	default:
 		why = "hide.me answered"
 	}
-	text := fmt.Sprintf("%s: %s (%d)", e.Step, why, e.Code)
+	step := e.Step
+	if e.Host != "" {
+		step += " on " + e.Host
+	}
+	text := fmt.Sprintf("%s: %s (%d)", step, why, e.Code)
 	if e.Body != "" {
 		text += ": " + e.Body
 	}
@@ -456,12 +390,12 @@ func (c *hidemeClient) post(ctx context.Context, host, method string, body any) 
 	req.Header.Set("User-Agent", hidemeAgent)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", stepOf(method), err)
+		return nil, fmt.Errorf("%s on %s: %w", stepOf(method), host, err)
 	}
 	defer res.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != http.StatusOK {
-		return nil, &errHidemeStatus{Step: stepOf(method), Code: res.StatusCode, Body: bodyText(out)}
+		return nil, &errHidemeStatus{Step: stepOf(method), Host: host, Code: res.StatusCode, Body: bodyText(out)}
 	}
 	return out, nil
 }
@@ -481,11 +415,28 @@ func (c *hidemeClient) token(ctx context.Context, host, user, password string, o
 	return parseToken(b)
 }
 
+// errNoClient: hide.me refused a sign-in that was just made or just renewed, at connect; nothing
+// this phone can do changes that, and the free plan may not take clients other than hide.me's own.
+type errNoClient struct{ last error }
+
+func (e *errNoClient) Error() string {
+	return fmt.Sprintf("hide.me's free plan refused a fresh sign-in at connect; it may not allow third-party clients (%v)", e.last)
+}
+
+func (e *errNoClient) Unwrap() error { return e.last }
+
+// noClient: whether err is hide.me refusing a fresh sign-in.
+func noClient(err error) bool {
+	var e *errNoClient
+	return errors.As(err, &e)
+}
+
 // connectRenewing connects with the saved sign-in; when hide.me refuses it (an empty 401, which is
 // all hide.me says about a token it no longer takes, even when the account itself is fine), it
 // renews the token from the old one on the same server, saves it and connects once more, as
-// hide.me's own router scripts do. Only when the renewal itself is refused does the user need to
-// sign in again.
+// hide.me's own router scripts do. When the renewed token is refused too, or a token from a sign-in
+// with the password that never connected is refused at connect and renewal, the refusal is not
+// about the token (errNoClient); otherwise a refused renewal means signing in again.
 // Each request gets `wait` of its own.
 func (c *hidemeClient) connectRenewing(ctx context.Context, wait time.Duration, dir, host string, saved *hidemeSaved, public string) (*hidemePeer, error) {
 	connect := func() (*hidemePeer, error) {
@@ -493,16 +444,29 @@ func (c *hidemeClient) connectRenewing(ctx context.Context, wait time.Duration, 
 		defer cancel()
 		return c.connect(cctx, host, saved.Token, public)
 	}
+	connected := func() {
+		if saved.Fresh {
+			saved.Fresh = false
+			_ = writeSaved(dir, saved)
+		}
+	}
 	peer, err := connect()
 	if !isStatus(err, http.StatusUnauthorized) {
+		if err == nil {
+			connected()
+		}
 		return peer, err
 	}
-	say("NOTE %s refused the saved sign-in at connect; renewing it", host)
+	say("NOTE step connect on %s: hide.me refused the saved sign-in (401); renewing it", host)
 	tctx, tcancel := context.WithTimeout(ctx, wait)
 	t, rerr := c.token(tctx, host, "", "", saved.Token)
 	tcancel()
 	if rerr != nil {
+		say("NOTE %v", rerr)
 		if isStatus(rerr, http.StatusUnauthorized) {
+			if saved.Fresh {
+				return nil, &errNoClient{rerr}
+			}
 			return nil, rerr
 		}
 		return nil, fmt.Errorf("%v; then %v", err, rerr)
@@ -511,8 +475,16 @@ func (c *hidemeClient) connectRenewing(ctx context.Context, wait time.Duration, 
 	if werr := writeSaved(dir, saved); werr != nil {
 		say("NOTE couldn't keep the renewed sign-in: %v", werr)
 	}
-	say("NOTE the sign-in was renewed")
-	return connect()
+	say("NOTE the sign-in was renewed on %s; connecting again", host)
+	peer, err = connect()
+	if isStatus(err, http.StatusUnauthorized) {
+		say("NOTE step connect on %s: the renewed sign-in was refused too (401)", host)
+		return nil, &errNoClient{err}
+	}
+	if err == nil {
+		connected()
+	}
+	return peer, err
 }
 
 func (c *hidemeClient) connect(ctx context.Context, host string, token []byte, public string) (*hidemePeer, error) {
@@ -534,19 +506,30 @@ func (c *hidemeClient) disconnect(ctx context.Context, host string, session []by
 
 // ---------- the saved sign-in ----------
 
+// hidemeSaved is the sign-in kept: the token, the server it came from (a token from before the free
+// plan had only free-unlimited is not used), and whether it came from the password and never connected.
 type hidemeSaved struct {
 	User  string `json:"user"`
 	Token []byte `json:"token"`
+	Host  string `json:"host,omitempty"`
+	Fresh bool   `json:"fresh,omitempty"`
 }
+
+var errNotSignedIn = errors.New("not signed in to hide.me")
 
 func readSaved(dir string) (*hidemeSaved, error) {
 	b, err := os.ReadFile(filepath.Join(dir, hidemeTokenFile))
 	if err != nil {
-		return nil, errors.New("not signed in to hide.me")
+		return nil, errNotSignedIn
 	}
 	var s hidemeSaved
 	if json.Unmarshal(b, &s) != nil || len(s.Token) == 0 {
-		return nil, errors.New("not signed in to hide.me")
+		return nil, errNotSignedIn
+	}
+	if s.Host != hidemeFreeHost {
+		// From an older Bulldozer, made on a country server the free plan no longer has.
+		_ = os.Remove(filepath.Join(dir, hidemeTokenFile))
+		return nil, errNotSignedIn
 	}
 	return &s, nil
 }
@@ -560,7 +543,7 @@ func writeSaved(dir string, s *hidemeSaved) error {
 	return os.Rename(tmp, filepath.Join(dir, hidemeTokenFile))
 }
 
-// hostList: the hosts given, else hide.me's free ones; short names only.
+// hostList: the hosts given (tests only), else the free plan's one server; short names only.
 func hostList(text string) []string {
 	var out []string
 	for _, h := range strings.Split(text, ",") {
@@ -570,9 +553,7 @@ func hostList(text string) []string {
 		}
 	}
 	if len(out) == 0 {
-		for _, p := range hidemeFreeDefault {
-			out = append(out, p.Host)
-		}
+		out = []string{hidemeFreeHost}
 	}
 	return out
 }
@@ -592,8 +573,6 @@ func needsSignIn(err error) bool {
 
 func runHideme(cmd, dir, hosts, via, relay string, port int) {
 	switch cmd {
-	case "hideme-places":
-		hidemePlaces(via)
 	case "hideme-login":
 		hidemeLogin(dir, hosts, via)
 	case "hideme":
@@ -603,34 +582,6 @@ func runHideme(cmd, dir, hosts, via, relay string, port int) {
 	default:
 		fail(fmt.Errorf("unknown command %q", cmd))
 	}
-}
-
-func hidemePlaces(via string) {
-	c, err := newHidemeClient(via)
-	if err != nil {
-		fail(err)
-	}
-	// The list is on hide.me's public site, under the system's own certificate authorities.
-	c.http.Transport.(*http.Transport).TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", hidemeListURL, nil)
-	req.Header.Set("User-Agent", hidemeAgent)
-	res, err := c.http.Do(req)
-	if err != nil {
-		say("UNREACHABLE %s", strings.ReplaceAll(err.Error(), "\n", " "))
-		os.Exit(2)
-	}
-	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	if res.StatusCode != http.StatusOK {
-		fail(&errHidemeStatus{Step: "server list", Code: res.StatusCode, Body: bodyText(b)})
-	}
-	places, err := parseFreePlaces(b)
-	if err != nil {
-		fail(err)
-	}
-	say("PLACES %s", jsonText(places))
 }
 
 func hidemeLogin(dir, hosts, via string) {
@@ -651,14 +602,13 @@ func hidemeLogin(dir, hosts, via string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	// A token from any of hide.me's servers works on the others.
 	var last error
 	for _, h := range hostList(hosts) {
 		hctx, hcancel := context.WithTimeout(ctx, hostWait(via))
 		t, err := c.token(hctx, h, user, password, nil)
 		hcancel()
 		if err == nil {
-			if err := writeSaved(dir, &hidemeSaved{User: user, Token: t}); err != nil {
+			if err := writeSaved(dir, &hidemeSaved{User: user, Token: t, Host: h, Fresh: true}); err != nil {
 				fail(err)
 			}
 			say("OK %s", jsonText(map[string]any{"user": user}))
@@ -683,7 +633,7 @@ func hidemeConnect(dir, hosts, via, relay string, port int) error {
 	}
 	saved, err := readSaved(dir)
 	if err != nil {
-		return err
+		return fmt.Errorf("SIGNIN %v", err)
 	}
 	if relay != "" {
 		s, err := dialAssociate(relay)
@@ -722,8 +672,13 @@ func hidemeConnect(dir, hosts, via, relay string, port int) error {
 		say("NOTE %s didn't answer: %v", h, last)
 	}
 	if peer == nil {
+		if noClient(last) {
+			return fmt.Errorf("NOCLIENT %v", last)
+		}
 		if needsSignIn(last) {
-			return fmt.Errorf("SIGNIN %v", last)
+			// The token is no good any more: it goes, so the app asks for a sign-in again.
+			_ = os.Remove(filepath.Join(dir, hidemeTokenFile))
+			return fmt.Errorf("SIGNIN hide.me's free plan rejected this connection; sign in again (%v)", last)
 		}
 		if unreachableErr(last) {
 			return fmt.Errorf("hide.me didn't answer: %v", last)
@@ -749,7 +704,8 @@ func hidemeConnect(dir, hosts, via, relay string, port int) error {
 			tctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 			defer cancel()
 			if t, err := c.token(tctx, host, "", "", saved.Token); err == nil {
-				_ = writeSaved(dir, &hidemeSaved{User: saved.User, Token: t})
+				saved.Token = t
+				_ = writeSaved(dir, saved)
 				say("NOTE the sign-in was renewed")
 			} else {
 				say("NOTE couldn't renew the sign-in: %v", err)

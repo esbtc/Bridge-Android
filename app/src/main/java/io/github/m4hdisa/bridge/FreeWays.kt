@@ -153,8 +153,6 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         if (!installed(kind)) return emptyList()
         if (kind == WayKind.Lantern) return findLanternPlaces()
         if (kind == WayKind.Proton) return runCatching { Proton.places(context) }.getOrElse { note("Proton VPN: no countries (${it.message})"); emptyList() }
-        // hide.me's free list is public; until it answers, the locations it listed when this was written.
-        if (kind == WayKind.HideMe) return runCatching { HideMe.places(context) }.getOrElse { note("hide.me: no list of locations (${it.message})"); HideMe.asFree(HideMe.FREE) }
         val p = runFree(listOf(kind.id, "--locations", "--dir", dir.path), kind.id) { if (it.optString("type") == "locations") keepPlaces(kind, it) }
         Programs.pause(PLACES_MS) { Programs.exitCode(p) != null }
         // Its last line may still be on its way to the file.
@@ -447,11 +445,11 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
     private fun startHideMe(location: String, o: Options, via: Int?, through: Int? = null): Opened {
         if (!HideMe.exe(context).exists()) throw IOException("this build has no libamnezia.so")
         val port = Programs.freePort()
-        val hosts = HideMe.hostsFor(location, HideMe.known(context))
-        note("hide.me: connecting${if (location.isNotEmpty()) ", leaving from $location" else ""}${through?.let { " through local SOCKS $it" } ?: ""}")
+        // The free plan has one location only, so `location` (a country an older Bulldozer kept) goes unused.
+        note("hide.me: connecting to ${HideMe.HOST} (${HideMe.PLACE_NAME})${through?.let { " through local SOCKS $it" } ?: ""}")
         val ready = AtomicBoolean(false)
         val problem = AtomicReference("")
-        val args = listOf(HideMe.exe(context).path, "hideme", "--data", HideMe.dir(context).path, "--hosts", hosts.joinToString(","), "--port", "$port") + Proton.dns(context) +
+        val args = listOf(HideMe.exe(context).path, "hideme", "--data", HideMe.dir(context).path, "--hosts", HideMe.HOST, "--port", "$port") + Proton.dns(context) +
             (via?.let { listOf("--via", "127.0.0.1:$it") } ?: emptyList()) +
             (through?.let { listOf("--relay", "127.0.0.1:$it") } ?: emptyList())
         val p = run(args) { line ->
@@ -480,8 +478,10 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         if (ended) Programs.pause(300) { problem.get().isNotEmpty() }
         end(p)
         if (o.cancelled()) throw IOException("cancelled")
-        // hide.me no longer takes the sign-in (a changed password, or a token that ran out): signing in again helps.
-        if (problem.get().startsWith("SIGNIN ")) throw IOException("hide.me: sign in again on the Servers page (${problem.get().removePrefix("SIGNIN ").take(160)})")
+        // hide.me no longer takes the sign-in (a changed password, or a token that ran out): it is gone, and signing in again helps.
+        if (problem.get().startsWith("SIGNIN ")) throw IOException(context.getString(R.string.hideme_err_signin_again) + " (" + problem.get().removePrefix("SIGNIN ").take(200) + ")")
+        // A fresh sign-in was refused too: the free plan may not take clients other than hide.me's own.
+        if (problem.get().startsWith("NOCLIENT ")) throw IOException(context.getString(R.string.hideme_err_no_client) + " (" + problem.get().removePrefix("NOCLIENT ").take(200) + ")")
         throw IOException(
             when {
                 problem.get().isNotEmpty() -> "hide.me: ${problem.get().take(200)}"

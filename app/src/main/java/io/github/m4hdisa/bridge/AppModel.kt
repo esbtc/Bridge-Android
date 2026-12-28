@@ -284,7 +284,7 @@ class AppModel(context: Context) {
         work.execute {
             val last = WayTester(app, waysLog) {}.last()
             val bridges = runCatching { freeWays.ownBridges }.getOrDefault(emptyList())
-            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton, WayKind.HideMe).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
+            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
             ui {
                 if (wayTest == null) wayTest = last
                 torBridges = bridges
@@ -488,6 +488,8 @@ class AppModel(context: Context) {
         val wasRunning = status == VpnState.Status.Running
         status = VpnState.status
         vpnError = VpnState.error
+        // hide.me drops a sign-in it no longer takes: the Servers page then asks for one again.
+        if (status == VpnState.Status.Stopped && hidemeUser != null) hidemeUser = HideMe.user(app)
         progress = VpnState.progress
         progressArgs = VpnState.progressArgs
         trying = VpnState.trying
@@ -1087,7 +1089,7 @@ class AppModel(context: Context) {
 
     /** Asks VeePN, VPN Gate or Lantern for its locations, when they aren't known yet. */
     fun findPlaces(kind: WayKind) {
-        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton && kind != WayKind.HideMe || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
+        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
         if (kind == WayKind.Proton && protonUser == null) return
         findingPlaces = findingPlaces + kind
         work.execute {
@@ -1189,7 +1191,6 @@ class AppModel(context: Context) {
                     if (who != null) {
                         hidemeUser = who
                         hidemeLogin = null
-                        findPlaces(WayKind.HideMe)
                         android.widget.Toast.makeText(app, app.getString(R.string.hideme_signed_in_toast), android.widget.Toast.LENGTH_SHORT).show()
                         val id = Ways.idOf(WayKind.HideMe)
                         if (selected == id) wayChanged(WayKind.HideMe) else pickWay(id)

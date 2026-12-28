@@ -9,7 +9,7 @@
 //	libamnezia.so register --key FILE [--via HOST:PORT] [--uuid U] [--dns A,B]
 //	                       asks Amnezia's API for a config for an Amnezia Free or Premium vpn:// key
 //	                       (register.go); --via is a local SOCKS5 port of another way to reach it
-//	libamnezia.so hideme-login | hideme-places | hideme ...
+//	libamnezia.so hideme-login | hideme ...
 //	                       hide.me with the user's own account (hideme.go)
 //
 // Every line meant for Bridge starts with "BRIDGE-AMNEZIA ".
@@ -61,7 +61,7 @@ func main() {
 	via := fs.String("via", "", "register: a local SOCKS5 port (host:port) to reach Amnezia's API through")
 	uuid := fs.String("uuid", "", "register: this installation's id, as the AmneziaVPN app sends it")
 	data := fs.String("data", "", "hideme: the folder the hide.me sign-in is kept in")
-	hosts := fs.String("hosts", "", "hideme: hide.me hosts to try, in order (free-nl-v4,free-de-v4); empty is every free one")
+	hosts := fs.String("hosts", "", "hideme: hide.me hosts to try, for tests; empty is the free plan's one server, free-unlimited")
 	_ = fs.Parse(os.Args[2:])
 	for _, d := range strings.Split(*dns, ",") {
 		if d = strings.TrimSpace(d); d != "" {

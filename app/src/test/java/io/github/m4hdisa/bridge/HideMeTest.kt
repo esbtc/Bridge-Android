@@ -1,50 +1,49 @@
 package io.github.m4hdisa.bridge
 
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.File
 
-/** hide.me's locations as libamnezia.so hands them over, and which servers a location tries. */
+/** hide.me's free plan: its one server, and the sign-ins an older Bulldozer kept from country servers. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class HideMeTest {
-    // What `libamnezia.so hideme-places` prints after "BRIDGE-AMNEZIA PLACES ", from hide.me's free list of 2026-12-28.
-    private val printed = """[{"code":"FR","host":"free-fr-v4","name":"France","city":"Paris"},{"code":"DE","host":"free-de-v4","name":"Germany","city":"Frankfurt"},""" +
-        """{"code":"NL","host":"free-nl-v4","name":"Netherlands","city":"Amsterdam"},{"code":"CH","host":"free-ch-v4","name":"Switzerland"},""" +
-        """{"code":"US","host":"free-us-v4","name":"United States"},{"code":"FI","host":"free-fi-v4","name":"Finland","city":"Helsinki"},""" +
-        """{"code":"GB","host":"free-uk-v4","name":"United Kingdom"}]"""
-
     @Test
-    fun `reads the places and leaves out bad ones`() {
-        val places = HideMe.parsePlaces(printed)
-        assertEquals(7, places.size)
-        assertEquals(HideMe.Place("NL", "free-nl-v4", "Netherlands", "Amsterdam"), places[2])
-        assertEquals("", places[3].city)
-        val bad = HideMe.parsePlaces("""[{"code":"Netherlands","host":"free-nl-v4"},{"code":"NL","host":"free-nl-v4.hideservers.net:432"},{"code":"de","host":"FREE-DE-V4","name":"Germany"},7]""")
-        assertEquals(listOf(HideMe.Place("DE", "free-de-v4", "Germany")), bad)
-        assertTrue(HideMe.parsePlaces("not json").isEmpty())
+    fun `the free plan has one server, Unlimited FREE`() {
+        assertEquals("free-unlimited", HideMe.HOST)
+        assertEquals("Unlimited FREE", HideMe.PLACE_NAME)
     }
 
     @Test
-    fun `a location tries its own server, Auto every free one`() {
-        val places = HideMe.parsePlaces(printed)
-        assertEquals(listOf("free-uk-v4"), HideMe.hostsFor("GB", places))
-        assertEquals(listOf("free-nl-v4"), HideMe.hostsFor("nl", places))
-        assertEquals(places.map { it.host }, HideMe.hostsFor("", places))
-        // Before hide.me's own list came: the free ones it listed when this was written.
-        assertEquals(HideMe.FREE.map { it.host }, HideMe.hostsFor("", emptyList()))
-        assertEquals(listOf("free-ch-v4"), HideMe.hostsFor("CH", emptyList()))
-        // A location hide.me no longer has: every free one rather than none.
-        assertEquals(places.map { it.host }, HideMe.hostsFor("SE", places))
+    fun `only a sign-in made on free-unlimited counts`() {
+        assertTrue(HideMe.signedInHere(JSONObject("""{"user":"someone","token":"dG9r","host":"free-unlimited","fresh":true}""")))
+        // From an older Bulldozer: no host, or a country server the free plan no longer has.
+        assertFalse(HideMe.signedInHere(JSONObject("""{"user":"someone","token":"dG9r"}""")))
+        assertFalse(HideMe.signedInHere(JSONObject("""{"user":"someone","token":"dG9r","host":"free-uk-v4"}""")))
+        assertFalse(HideMe.signedInHere(JSONObject("""{"user":"someone","host":"free-unlimited"}""")))
     }
 
     @Test
-    fun `places show as the other networks' places`() {
-        val free = HideMe.asFree(HideMe.FREE)
-        assertEquals(FreePlace("NL", "NL", "Amsterdam"), free[0])
-        assertEquals(FreePlace("GB", "GB", "United Kingdom"), free.first { it.code == "GB" })
+    fun `an old sign-in and the old list of locations go on upgrade`() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val token = File(HideMe.dir(context), "token.json")
+        val places = File(context.filesDir, "free/bridge-places-hideme.json").also { it.parentFile?.mkdirs() }
+        token.writeText("""{"user":"someone","token":"dG9r"}""")
+        places.writeText("""[{"code":"GB","host":"free-uk-v4","name":"United Kingdom"}]""")
+        assertNull(HideMe.user(context))
+        assertFalse(token.exists())
+        assertFalse(places.exists())
+
+        token.writeText("""{"user":"someone","token":"dG9r","host":"free-unlimited"}""")
+        assertEquals("someone", HideMe.user(context))
+        assertTrue(token.exists())
     }
 }

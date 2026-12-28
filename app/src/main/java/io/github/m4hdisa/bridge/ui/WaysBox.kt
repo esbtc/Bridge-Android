@@ -194,7 +194,7 @@ internal fun WayDetails(model: AppModel, kind: WayKind, onPick: (WayPick) -> Uni
             Text(stringResource(lineOf(kind)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 4.dp))
             if (kind == WayKind.Proton) ProtonAccount(model)
             if (kind == WayKind.HideMe) HideMeAccount(model)
-            if (kind !in Ways.NEEDS_ACCOUNT || usable(model, kind)) ChoiceRow(stringResource(R.string.way_location), placeOption(model, kind, model.placeOf(kind))) { onPick(WayPick.Place(kind)) }
+            if ((kind !in Ways.NEEDS_ACCOUNT || usable(model, kind)) && kind != WayKind.HideMe) ChoiceRow(stringResource(R.string.way_location), placeOption(model, kind, model.placeOf(kind))) { onPick(WayPick.Place(kind)) }
             AdvancedPart(model, kind, onPick)
             val udp = if (kind == WayKind.Psiphon || kind == WayKind.VpnGate || kind == WayKind.Proton || kind == WayKind.HideMe) "" else " " + stringResource(R.string.way_no_udp)
             Text(stringResource(moreOf(kind)) + udp, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))

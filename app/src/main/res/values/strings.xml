@@ -457,7 +457,7 @@
     <string name="proton_stop">Stop</string>
     <string name="proton_keep_going">Keep going</string>
     <string name="way_hideme">hide.me with your own hide.me account; the free plan is enough.</string>
-    <string name="way_hideme_more">hide.me\'s free WireGuard servers (7 locations), with your own hide.me account. Bulldozer keeps only hide.me\'s sign-in token, never your password. The free plan allows one device at a time. WireGuard is UDP: inside another way only WARP or Firefox VPN can carry it, and some networks block it. hide.me is a trademark of eVenture; not made or endorsed by hide.me.</string>
+    <string name="way_hideme_more">hide.me\'s free WireGuard server, "Unlimited FREE" (the free plan\'s only location), with your own hide.me account. Bulldozer keeps only hide.me\'s sign-in token, never your password. The free plan allows one device at a time. WireGuard is UDP: inside another way only WARP or Firefox VPN can carry it, and some networks block it. hide.me is a trademark of eVenture; not made or endorsed by hide.me.</string>
     <string name="hideme_needs_account">Needs a hide.me account</string>
     <string name="hideme_user">hide.me user name</string>
     <string name="hideme_sign_in">Sign in to hide.me</string>
@@ -468,6 +468,9 @@
     <string name="hideme_via_note">Only for reaching hide.me\'s servers to sign in, when they don\'t answer straight. Automatic tries your own internet first, then your configs, WARP and the other free ways.</string>
     <string name="hideme_err_password">hide.me didn\'t accept this user name or password.</string>
     <string name="hideme_err_unreachable">None of Bulldozer\'s ways reached hide.me from this network.</string>
+    <string name="hideme_place_line">The free plan\'s only location; hide.me picks the country.</string>
+    <string name="hideme_err_signin_again">hide.me: the free plan rejected this connection; sign in again on the Servers page.</string>
+    <string name="hideme_err_no_client">hide.me: the free plan rejected this connection even with a fresh sign-in. hide.me\'s free plan may not allow third-party clients such as Bulldozer.</string>
     <string name="password_show">Show</string>
     <string name="password_hide">Hide</string>
     <string name="way_no_udp">Calls and games that need UDP don\'t work.</string>

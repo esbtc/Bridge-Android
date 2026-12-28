@@ -33,51 +33,6 @@ var hidemeConnectFixture = `{
 	"sessionToken": "c2Vzc2lvbi10b2tlbi1mb3ItdGVzdHM="
 }`
 
-func TestHidemeFreePlaces(t *testing.T) {
-	b, err := os.ReadFile("testdata/hideme-free-list.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	places, err := parseFreePlaces(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var hosts, codes []string
-	for _, p := range places {
-		hosts = append(hosts, p.Host)
-		codes = append(codes, p.Code)
-	}
-	// The paid ones (Albania, Australia and its cities) are left out; "no-best" ones (Finland, the UK) go last.
-	if got, want := strings.Join(hosts, ","), "free-fr-v4,free-de-v4,free-nl-v4,free-ch-v4,free-us-v4,free-fi-v4,free-uk-v4"; got != want {
-		t.Fatalf("hosts %s, want %s", got, want)
-	}
-	if got, want := strings.Join(codes, ","), "FR,DE,NL,CH,US,FI,GB"; got != want {
-		t.Fatalf("codes %s, want %s", got, want)
-	}
-	if places[2].Name != "Netherlands" || places[2].City != "Amsterdam" {
-		t.Fatalf("Netherlands came as %+v", places[2])
-	}
-}
-
-func TestHidemeFreePlacesInCities(t *testing.T) {
-	list := `[{"hostname":"us-v4.hideservers.net","flag":"us","displayName":"United States","tags":["upgrade"],"geo":{"countryCode":"US"},
-		"children":[{"hostname":"free-nyc-v4.hideservers.net","flag":"us","displayName":"New York - Free","tags":["free"],"geo":{"cityName":"New York","countryCode":"US"}}]},
-		{"hostname":"free-uk-v4.hideservers.net","flag":"gb","displayName":"United Kingdom - Free","tags":["free"],"geo":{}}]`
-	places, err := parseFreePlaces([]byte(list))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(places) != 2 || places[0].Host != "free-nyc-v4" || places[0].Name != "New York" || places[1].Code != "GB" {
-		t.Fatalf("got %+v", places)
-	}
-	if _, err := parseFreePlaces([]byte(`[{"hostname":"al-v4.hideservers.net","tags":["upgrade"]}]`)); err == nil {
-		t.Fatal("a list with no free location should be an error")
-	}
-	if _, err := parseFreePlaces([]byte(`<html>`)); err == nil {
-		t.Fatal("a page that isn't the list should be an error")
-	}
-}
-
 func TestHidemePeerConf(t *testing.T) {
 	p, err := parsePeer([]byte(hidemeConnectFixture))
 	if err != nil {
@@ -161,7 +116,8 @@ func TestHidemeHosts(t *testing.T) {
 	if got := strings.Join(hostList(" free-NL-v4.hideservers.net , free-de-v4,,bad/host"), ","); got != "free-nl-v4,free-de-v4" {
 		t.Fatalf("got %s", got)
 	}
-	if got := hostList(""); len(got) != len(hidemeFreeDefault) || got[0] != "free-nl-v4" {
+	// The free plan has one server only, for the sign-in and for connect.
+	if got := hostList(""); len(got) != 1 || got[0] != "free-unlimited" {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -228,32 +184,32 @@ func TestHidemeRequests(t *testing.T) {
 	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	ctx := context.Background()
 
-	tok, err := c.token(ctx, "free-nl-v4", "someone", "secret", nil)
+	tok, err := c.token(ctx, "free-unlimited", "someone", "secret", nil)
 	if err != nil || string(tok) != "new-token" {
 		t.Fatalf("token %q, %v", tok, err)
 	}
-	if _, err := c.token(ctx, "free-nl-v4", "someone", "wrong", nil); err == nil || !strings.Contains(err.Error(), "401") || unreachableErr(err) {
+	if _, err := c.token(ctx, "free-unlimited", "someone", "wrong", nil); err == nil || !strings.Contains(err.Error(), "401") || unreachableErr(err) {
 		t.Fatalf("a wrong password should be hide.me's 401, got %v", err)
 	}
-	renewed, err := c.token(ctx, "free-nl-v4", "", "", []byte("old-token"))
+	renewed, err := c.token(ctx, "free-unlimited", "", "", []byte("old-token"))
 	if err != nil || string(renewed) != "new-token" {
 		t.Fatalf("renewing: %q, %v", renewed, err)
 	}
-	peer, err := c.connect(ctx, "free-nl-v4", tok, testPublic)
+	peer, err := c.connect(ctx, "free-unlimited", tok, testPublic)
 	if err != nil || string(peer.SessionToken) != "session-token-for-tests" {
 		t.Fatalf("connect: %+v, %v", peer, err)
 	}
-	if err := c.disconnect(ctx, "free-nl-v4", peer.SessionToken); err != nil {
+	if err := c.disconnect(ctx, "free-unlimited", peer.SessionToken); err != nil {
 		t.Fatal(err)
 	}
 
 	b64 := base64.StdEncoding.EncodeToString
 	want := []map[string]any{
-		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-nl-v4", "username": "someone", "password": "secret"},
-		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-nl-v4", "username": "someone", "password": "wrong"},
-		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-nl-v4", "accessToken": b64([]byte("old-token"))},
-		{"path": "/v1.0.0/connect", "domain": "hide.me", "host": "free-nl-v4", "accessToken": b64([]byte("new-token")), "publicKey": testPublic},
-		{"path": "/v1.0.0/disconnect", "domain": "hide.me", "host": "free-nl-v4", "sessionToken": b64([]byte("session-token-for-tests"))},
+		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-unlimited", "username": "someone", "password": "secret"},
+		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-unlimited", "username": "someone", "password": "wrong"},
+		{"path": "/v1.0.0/accessToken", "domain": "hide.me", "host": "free-unlimited", "accessToken": b64([]byte("old-token"))},
+		{"path": "/v1.0.0/connect", "domain": "hide.me", "host": "free-unlimited", "accessToken": b64([]byte("new-token")), "publicKey": testPublic},
+		{"path": "/v1.0.0/disconnect", "domain": "hide.me", "host": "free-unlimited", "sessionToken": b64([]byte("session-token-for-tests"))},
 	}
 	if len(seen) != len(want) {
 		t.Fatalf("%d requests, want %d: %v", len(seen), len(want), seen)
@@ -275,15 +231,32 @@ func TestHidemeSaved(t *testing.T) {
 	if _, err := readSaved(dir); err == nil {
 		t.Fatal("nothing saved yet")
 	}
-	if err := writeSaved(dir, &hidemeSaved{User: "someone", Token: []byte("tok")}); err != nil {
+	if err := writeSaved(dir, &hidemeSaved{User: "someone", Token: []byte("tok"), Host: hidemeFreeHost, Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	s, err := readSaved(dir)
-	if err != nil || s.User != "someone" || string(s.Token) != "tok" {
+	if err != nil || s.User != "someone" || string(s.Token) != "tok" || !s.Fresh {
 		t.Fatalf("got %+v, %v", s, err)
 	}
 	if info, _ := os.Stat(dir + "/" + hidemeTokenFile); info.Mode().Perm() != 0o600 {
 		t.Fatalf("the token is readable by others: %v", info.Mode())
+	}
+}
+
+// A token an older Bulldozer saved (from a country server, with no host) is dropped, so the app
+// asks for a fresh sign-in on free-unlimited.
+func TestHidemeOldTokenDropped(t *testing.T) {
+	for _, old := range []string{`{"user":"someone","token":"dG9r"}`, `{"user":"someone","token":"dG9r","host":"free-uk-v4"}`} {
+		dir := t.TempDir()
+		if err := os.WriteFile(dir+"/"+hidemeTokenFile, []byte(old), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readSaved(dir); err != errNotSignedIn {
+			t.Fatalf("%s: %v", old, err)
+		}
+		if _, err := os.Stat(dir + "/" + hidemeTokenFile); !os.IsNotExist(err) {
+			t.Fatalf("%s is still kept", old)
+		}
 	}
 }
 
@@ -317,22 +290,22 @@ func TestHidemeStepErrors(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	_, err := c.token(ctx, "free-nl-v4", "someone", "wrong", nil)
-	if err == nil || err.Error() != "sign-in: hide.me didn't accept the user name or password (401)" {
+	_, err := c.token(ctx, "free-unlimited", "someone", "wrong", nil)
+	if err == nil || err.Error() != "sign-in on free-unlimited: hide.me didn't accept the user name or password (401)" {
 		t.Fatalf("sign-in: %v", err)
 	}
 	if needsSignIn(err) || unreachableErr(err) {
 		t.Fatal("a wrong password is the sign-in's own answer, not a call to sign in again")
 	}
-	_, err = c.token(ctx, "free-nl-v4", "", "", []byte("old"))
-	if err == nil || !strings.HasPrefix(err.Error(), "sign-in renewal: ") || !needsSignIn(err) {
+	_, err = c.token(ctx, "free-unlimited", "", "", []byte("old"))
+	if err == nil || !strings.HasPrefix(err.Error(), "sign-in renewal on free-unlimited: ") || !needsSignIn(err) {
 		t.Fatalf("renewal: %v", err)
 	}
-	_, err = c.connect(ctx, "free-nl-v4", []byte("tok"), testPublic)
-	if err == nil || err.Error() != "connect: hide.me answered (418): session limit reached" {
+	_, err = c.connect(ctx, "free-unlimited", []byte("tok"), testPublic)
+	if err == nil || err.Error() != "connect on free-unlimited: hide.me answered (418): session limit reached" {
 		t.Fatalf("connect: %v", err)
 	}
-	if s := statusOf(err); s == nil || s.Step != stepConnect || s.Code != 418 {
+	if s := statusOf(err); s == nil || s.Step != stepConnect || s.Host != "free-unlimited" || s.Code != 418 {
 		t.Fatalf("status %+v", s)
 	}
 	if got := bodyText([]byte(strings.Repeat("é", 300))); len([]rune(got)) != 201 {
@@ -365,8 +338,8 @@ func TestHidemeConnectRenews(t *testing.T) {
 		}
 	})
 	dir := t.TempDir()
-	saved := &hidemeSaved{User: "someone", Token: []byte("old")}
-	peer, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", saved, testPublic)
+	saved := &hidemeSaved{User: "someone", Token: []byte("old"), Host: hidemeFreeHost}
+	peer, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-unlimited", saved, testPublic)
 	if err != nil || string(peer.SessionToken) != "session-token-for-tests" {
 		t.Fatalf("got %+v, %v", peer, err)
 	}
@@ -379,8 +352,8 @@ func TestHidemeConnectRenews(t *testing.T) {
 	}
 }
 
-// Only when the renewal is refused too does the user need to sign in again; a connect that works
-// first time asks for no renewal.
+// A token that connected before and is now refused at connect and renewal: sign in again. A
+// connect that works first time asks for no renewal, and marks the sign-in as having connected.
 func TestHidemeConnectRenewRefused(t *testing.T) {
 	var n int
 	c := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -388,8 +361,8 @@ func TestHidemeConnectRenewRefused(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
 	dir := t.TempDir()
-	_, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", &hidemeSaved{Token: []byte("old")}, testPublic)
-	if !needsSignIn(err) || statusOf(err).Step != stepRenew || n != 2 {
+	_, err := c.connectRenewing(context.Background(), 5*time.Second, dir, "free-unlimited", &hidemeSaved{Token: []byte("old"), Host: hidemeFreeHost}, testPublic)
+	if !needsSignIn(err) || noClient(err) || statusOf(err).Step != stepRenew || statusOf(err).Host != "free-unlimited" || n != 2 {
 		t.Fatalf("after %d requests: %v", n, err)
 	}
 	if _, err := readSaved(dir); err == nil {
@@ -401,7 +374,42 @@ func TestHidemeConnectRenewRefused(t *testing.T) {
 		n++
 		_, _ = io.WriteString(w, hidemeConnectFixture)
 	})
-	if _, err := ok.connectRenewing(context.Background(), 5*time.Second, dir, "free-uk-v4", &hidemeSaved{Token: []byte("tok")}, testPublic); err != nil || n != 1 {
+	saved := &hidemeSaved{User: "someone", Token: []byte("tok"), Host: hidemeFreeHost, Fresh: true}
+	if _, err := ok.connectRenewing(context.Background(), 5*time.Second, dir, "free-unlimited", saved, testPublic); err != nil || n != 1 {
+		t.Fatalf("after %d requests: %v", n, err)
+	}
+	if kept, err := readSaved(dir); err != nil || kept.Fresh {
+		t.Fatalf("after connecting, kept %+v, %v", kept, err)
+	}
+}
+
+// A 401 that persists with a fresh sign-in is not about the token: the free plan may not take this
+// client, and signing in again wouldn't help.
+func TestHidemeFreshSignInRefused(t *testing.T) {
+	b64 := base64.StdEncoding.EncodeToString
+	// A sign-in with the password that never connected, refused at connect and at renewal.
+	var n int
+	c := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		n++
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	_, err := c.connectRenewing(context.Background(), 5*time.Second, t.TempDir(), "free-unlimited", &hidemeSaved{Token: []byte("new"), Host: hidemeFreeHost, Fresh: true}, testPublic)
+	if !noClient(err) || n != 2 || !strings.Contains(err.Error(), "third-party clients") || !strings.Contains(err.Error(), "free-unlimited") {
+		t.Fatalf("after %d requests: %v", n, err)
+	}
+
+	// A renewal that works, then connect refuses the renewed token too.
+	n = 0
+	r := testHidemeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		n++
+		if r.URL.Path == "/v1.0.0/accessToken" {
+			_, _ = io.WriteString(w, `"`+b64([]byte("renewed"))+`"`)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	_, err = r.connectRenewing(context.Background(), 5*time.Second, t.TempDir(), "free-unlimited", &hidemeSaved{Token: []byte("old"), Host: hidemeFreeHost}, testPublic)
+	if !noClient(err) || n != 3 || statusOf(err).Step != stepConnect {
 		t.Fatalf("after %d requests: %v", n, err)
 	}
 }
@@ -451,11 +459,11 @@ func TestHidemeRelayGetsName(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err = c.connect(ctx, "free-uk-v4", []byte("tok"), testPublic)
-	if err == nil || !strings.HasPrefix(err.Error(), "connect: ") || !unreachableErr(err) {
+	_, err = c.connect(ctx, "free-unlimited", []byte("tok"), testPublic)
+	if err == nil || !strings.HasPrefix(err.Error(), "connect on free-unlimited: ") || !unreachableErr(err) {
 		t.Fatalf("a refused way in: %v", err)
 	}
-	if name := <-got; name != "free-uk-v4.hideservers.net" {
+	if name := <-got; name != "free-unlimited.hideservers.net" {
 		t.Fatalf("the way in got %q", name)
 	}
 }

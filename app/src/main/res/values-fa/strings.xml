@@ -452,7 +452,7 @@
     <string name="proton_stop">توقف</string>
     <string name="proton_keep_going">ادامه</string>
     <string name="way_hideme">hide.me با حساب hide.me خودتان؛ حساب رایگان کافی است.</string>
-    <string name="way_hideme_more">سرورهای WireGuard رایگان hide.me (۷ مکان)، با حساب hide.me خودتان. Bulldozer فقط توکن ورود hide.me را نگه می‌دارد و رمز شما را هرگز ذخیره نمی‌کند. حساب رایگان هم‌زمان فقط یک دستگاه را می‌پذیرد. WireGuard از UDP استفاده می‌کند: داخل راه دیگر فقط WARP یا Firefox VPN آن را می‌برند، و بعضی شبکه‌ها آن را می‌بندند. hide.me نشان تجاری eVenture است؛ ساخته یا تأییدشده‌ی hide.me نیست.</string>
+    <string name="way_hideme_more">سرور WireGuard رایگان hide.me، «Unlimited FREE» (تنها مکان طرح رایگان)، با حساب hide.me خودتان. Bulldozer فقط توکن ورود hide.me را نگه می‌دارد و رمز شما را هرگز ذخیره نمی‌کند. حساب رایگان هم‌زمان فقط یک دستگاه را می‌پذیرد. WireGuard از UDP استفاده می‌کند: داخل راه دیگر فقط WARP یا Firefox VPN آن را می‌برند، و بعضی شبکه‌ها آن را می‌بندند. hide.me نشان تجاری eVenture است؛ ساخته یا تأییدشده‌ی hide.me نیست.</string>
     <string name="hideme_needs_account">حساب hide.me می‌خواهد</string>
     <string name="hideme_user">نام کاربری hide.me</string>
     <string name="hideme_sign_in">ورود به hide.me</string>
@@ -463,6 +463,9 @@
     <string name="hideme_via_note">فقط برای رسیدن به سرورهای hide.me هنگام ورود، وقتی مستقیم جواب نمی‌دهند. «خودکار» اول اینترنت خود شما، بعد کانفیگ‌های شما، WARP و بقیه‌ی راه‌های رایگان را امتحان می‌کند.</string>
     <string name="hideme_err_password">hide.me این نام کاربری یا رمز را نپذیرفت.</string>
     <string name="hideme_err_unreachable">هیچ‌کدام از راه‌های Bulldozer از این شبکه به hide.me نرسید.</string>
+    <string name="hideme_place_line">تنها مکان طرح رایگان؛ کشور را خود hide.me انتخاب می‌کند.</string>
+    <string name="hideme_err_signin_again">hide.me: طرح رایگان این اتصال را رد کرد؛ در صفحه‌ی سرورها دوباره وارد شوید.</string>
+    <string name="hideme_err_no_client">hide.me: طرح رایگان این اتصال را حتی با ورود تازه هم رد کرد. شاید طرح رایگان hide.me برنامه‌های غیررسمی مثل Bulldozer را نپذیرد.</string>
     <string name="password_show">نمایش</string>
     <string name="password_hide">پنهان</string>
     <string name="way_no_udp">تماس‌ها و بازی‌هایی که UDP می‌خواهند کار نمی‌کنند.</string>

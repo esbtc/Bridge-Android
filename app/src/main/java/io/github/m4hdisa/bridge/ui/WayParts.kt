@@ -167,10 +167,8 @@ fun placesOf(model: AppModel, kind: WayKind): List<PlaceOption> {
             PlaceOption(it, it, countryName(it))
         }
         WayKind.Proton -> listOf(fastest) + model.offered[kind].orEmpty().map { it.code }.distinct().map { PlaceOption(it, it, countryName(it)) }
-        // hide.me's free locations: its own list once asked, else the ones it listed when this was written.
-        WayKind.HideMe -> listOf(fastest) + (model.offered[kind]?.ifEmpty { null } ?: HideMe.asFree(HideMe.FREE)).distinctBy { it.code }.map { p ->
-            PlaceOption(p.code, p.code, countryName(p.code), p.name.takeIf { it.isNotEmpty() && !it.equals(countryName(p.code), true) })
-        }
+        // hide.me's free plan has one location only, "Unlimited FREE": hide.me picks where it leaves.
+        WayKind.HideMe -> listOf(PlaceOption("", null, HideMe.PLACE_NAME, stringResource(R.string.hideme_place_line)))
         WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate -> listOf(fastest) + model.offered[kind].orEmpty().distinctBy { it.code }.map { p ->
             val country = p.country?.let { countryName(it) }
             PlaceOption(p.code, p.country, country ?: p.name, p.name.takeIf { country != null && it.isNotEmpty() && !it.equals(country, true) })
@@ -183,6 +181,8 @@ val PSIPHON_COUNTRIES: List<String> = Warp.LOCATIONS.mapNotNull { Warp.psiphonRe
 
 @Composable
 fun placeOption(model: AppModel, kind: WayKind, code: String): PlaceOption {
+    // A country an older Bulldozer kept for hide.me is no longer offered: its one location stands for it.
+    if (kind == WayKind.HideMe) return placesOf(model, kind).first()
     val known = placesOf(model, kind).firstOrNull { it.code == code }
     if (known != null) return known
     // Its list isn't here yet.
@@ -442,9 +442,12 @@ private fun ExitChip(model: AppModel, kind: WayKind?, onPick: (WayPick) -> Unit)
         kind == null -> WayPick.PartPlace(1).takeIf { model.chain[1].kind != WayKind.Warp }
         // Inside a relay WARP has no countries of its own.
         kind == WayKind.Warp && model.relays[kind].let { it?.kind != null || it?.server != null } -> null
+        // hide.me's free plan has one location: nothing to choose.
+        kind == WayKind.HideMe -> null
         else -> WayPick.Place(kind)
     }
     val place = when {
+        kind == WayKind.HideMe -> placeOption(model, kind, "")
         pick == null -> PlaceOption("", null, stringResource(R.string.way_any))
         kind == null -> placeOption(model, model.chain[1].kind, model.chain[1].location)
         else -> placeOption(model, kind, model.placeOf(kind))
