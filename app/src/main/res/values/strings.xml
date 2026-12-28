@@ -59,14 +59,21 @@
     <string name="more">More</string>
     <string name="add">Add</string>
     <string name="menu_paste">Paste from clipboard</string>
-    <string name="menu_paste_hint">Share links, a subscription address or a JSON config</string>
+    <string name="menu_paste_hint">Share links, a subscription address, a JSON config or an AmneziaVPN vpn:// key</string>
     <string name="menu_paste_short">Paste</string>
-    <string name="menu_conf">Add an AmneziaWG / WireGuard config</string>
-    <string name="menu_conf_hint">Paste the .conf text, or pick the .conf file</string>
-    <string name="conf_title">AmneziaWG or WireGuard config</string>
-    <string name="conf_hint">[Interface]\nPrivateKey = …\nAddress = …\n\n[Peer]\nPublicKey = …\nEndpoint = …</string>
+    <string name="menu_conf">Add an AmneziaVPN key or an AmneziaWG / WireGuard config</string>
+    <string name="menu_conf_hint">Paste a vpn:// key or the .conf text, or pick the .conf file</string>
+    <string name="conf_title">AmneziaVPN key or AmneziaWG / WireGuard config</string>
+    <string name="conf_hint">vpn://…\n\nor\n\n[Interface]\nPrivateKey = …\nAddress = …\n\n[Peer]\nPublicKey = …\nEndpoint = …</string>
     <string name="conf_file">Pick a .conf file</string>
     <string name="conf_invalid">That isn\'t an AmneziaWG or WireGuard config: it needs [Interface] with PrivateKey and Address, and [Peer] with PublicKey and Endpoint</string>
+    <string name="vpn_key_working">Getting the servers of the AmneziaVPN key…</string>
+    <string name="vpn_key_failed">Couldn\'t use the AmneziaVPN key: %1$s</string>
+    <string name="captcha_title">Amnezia\'s check</string>
+    <string name="captcha_body">Amnezia asks for the digits in this picture before it makes a config for this key.</string>
+    <string name="captcha_hint">Hint: %1$s</string>
+    <string name="captcha_answer">The digits</string>
+    <string name="captcha_send">Send</string>
     <string name="menu_enter">Enter a link or subscription</string>
     <string name="menu_enter_hint">vless://, vmess://, trojan://, ss://, hysteria2://, tuic:// or https://</string>
     <string name="menu_public">Free public configs</string>

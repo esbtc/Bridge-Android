@@ -19,8 +19,8 @@ type Config struct {
 	Addresses  []netip.Prefix
 	DNS        []netip.Addr
 	MTU        int
-	// Obfuscation are AmneziaWG's settings (Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5), as amneziawg-go's
-	// UAPI names them (lower case), in the order of obfuscationKeys.
+	// Obfuscation are AmneziaWG's settings (Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5 and AWG 3's own),
+	// as amneziawg-go's UAPI names them, in the order of obfuscationKeys.
 	Obfuscation [][2]string
 	Peers       []Peer
 }
@@ -30,11 +30,46 @@ type Peer struct {
 	PresharedKey []byte
 	Endpoint     string // host:port; the host may be a name
 	AllowedIPs   []netip.Prefix
-	Keepalive    int
+	// Keepalive is seconds, or a range of them ("25-35") as AWG 3 takes; "" is off.
+	Keepalive string
 }
 
-// obfuscationKeys are the settings amneziawg-go takes, in the order it is given them.
-var obfuscationKeys = []string{"jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"}
+// obfuscationKeys are the settings amneziawg-go takes, by their .conf name in lower case, in the
+// order it is given them. H1-H4 may be ranges ("123-456"); I1-I5 are tag chains ("<b 0x..><r 16>").
+var obfuscationKeys = []string{"jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
+	// AWG 3 and 3.1 (amneziawg-go v3)
+	"headerprotectionkey", "contentpaddingaddition", "rekeyaftertime", "rekeytimeout", "rejectaftertime",
+	"keepalivetimeout", "maxhandshakeattempts", "randomtrailers", "disablecookies"}
+
+// uapiNames are the UAPI's names for the AWG 3 settings; the older ones are the same in both.
+var uapiNames = map[string]string{
+	"headerprotectionkey":    "header_protection_key",
+	"contentpaddingaddition": "content_padding_addition",
+	"rekeyaftertime":         "rekey_after_time",
+	"rekeytimeout":           "rekey_timeout",
+	"rejectaftertime":        "reject_after_time",
+	"keepalivetimeout":       "keepalive_timeout",
+	"maxhandshakeattempts":   "max_handshake_attempts",
+	"randomtrailers":         "random_trailers",
+	"disablecookies":         "disable_cookies",
+}
+
+// rangeText checks a number or a range of them, "a" or "a-b" with a <= b.
+func rangeText(what, v string) (string, error) {
+	lo, hi, isRange := strings.Cut(strings.ReplaceAll(v, " ", ""), "-")
+	a, err := strconv.ParseUint(lo, 10, 32)
+	if err != nil {
+		return "", fmt.Errorf("%s %q isn't a number or a range", what, v)
+	}
+	if !isRange {
+		return lo, nil
+	}
+	b, err := strconv.ParseUint(hi, 10, 32)
+	if err != nil || b < a {
+		return "", fmt.Errorf("%s %q isn't a number or a range", what, v)
+	}
+	return lo + "-" + hi, nil
+}
 
 // IsAmnezia: whether any of AmneziaWG's own settings is on (else it is plain WireGuard).
 func (c *Config) IsAmnezia() bool { return len(c.Obfuscation) > 0 }
@@ -134,6 +169,24 @@ func ParseConfig(text string) (*Config, error) {
 						obf[k] = value
 					}
 				}
+				switch key {
+				case "h1", "h2", "h3", "h4":
+					// AWG 2: each header may be a range.
+					if value != "" {
+						obf[key], err = rangeText(strings.ToUpper(key), value)
+					}
+				case "headerprotectionkey":
+					// The .conf has it in base64, as `awg genkey` makes it; the UAPI takes hex.
+					var b []byte
+					if b, err = parseKey("HeaderProtectionKey", value); err == nil {
+						obf[key] = hex.EncodeToString(b)
+					}
+				case "randomtrailers", "disablecookies":
+					var on bool
+					if on, err = strconv.ParseBool(strings.ToLower(value)); err == nil {
+						obf[key] = strconv.FormatBool(on)
+					}
+				}
 			}
 		case "peer":
 			switch key {
@@ -155,8 +208,11 @@ func ParseConfig(text string) (*Config, error) {
 					peer.AllowedIPs = append(peer.AllowedIPs, p)
 				}
 			case "persistentkeepalive":
-				if value != "off" {
-					peer.Keepalive, err = strconv.Atoi(value)
+				if value != "off" && value != "" {
+					peer.Keepalive, err = rangeText("PersistentKeepalive", value)
+					if peer.Keepalive == "0" {
+						peer.Keepalive = ""
+					}
 				}
 			}
 		}
@@ -187,11 +243,16 @@ func ParseConfig(text string) (*Config, error) {
 	}
 	for _, k := range obfuscationKeys {
 		v, ok := obf[k]
-		// amneziawg-go refuses zero junk settings: zero means off, as in plain WireGuard.
-		if !ok || ((k == "jc" || k == "jmin" || k == "jmax" || k[0] == 's') && v == "0") {
+		// amneziawg-go refuses zero junk settings: zero means off, as in plain WireGuard. So are
+		// AWG 3's switches when they are off.
+		if !ok || ((k == "jc" || k == "jmin" || k == "jmax" || (len(k) == 2 && k[0] == 's')) && v == "0") || v == "false" {
 			continue
 		}
-		c.Obfuscation = append(c.Obfuscation, [2]string{k, v})
+		name := k
+		if n, ok := uapiNames[k]; ok {
+			name = n
+		}
+		c.Obfuscation = append(c.Obfuscation, [2]string{name, v})
 	}
 	if len(c.DNS) == 0 {
 		c.DNS = []netip.Addr{netip.MustParseAddr("1.1.1.1")}
@@ -214,8 +275,8 @@ func (c *Config) UAPI(endpoints []string) string {
 			fmt.Fprintf(&b, "preshared_key=%s\n", hex.EncodeToString(p.PresharedKey))
 		}
 		fmt.Fprintf(&b, "endpoint=%s\n", endpoints[i])
-		if p.Keepalive > 0 {
-			fmt.Fprintf(&b, "persistent_keepalive_interval=%d\n", p.Keepalive)
+		if p.Keepalive != "" {
+			fmt.Fprintf(&b, "persistent_keepalive_interval=%s\n", p.Keepalive)
 		}
 		for _, a := range p.AllowedIPs {
 			fmt.Fprintf(&b, "allowed_ip=%s\n", a.String())

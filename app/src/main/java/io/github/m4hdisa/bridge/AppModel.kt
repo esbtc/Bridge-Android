@@ -234,6 +234,10 @@ class AppModel(context: Context) {
 
     var message by mutableStateOf<Message?>(null)
         private set
+
+    /** Amnezia's gateway asks for the digits in this picture before it makes a config for a vpn:// key. */
+    var amneziaCaptcha by mutableStateOf<AmneziaKey.Captcha?>(null)
+        private set
     var health by mutableStateOf(Health())
         private set
     var installedApps by mutableStateOf<List<InstalledApp>?>(null)
@@ -1225,6 +1229,17 @@ class AppModel(context: Context) {
             addSubscription(trimmed)
             return
         }
+        // An AmneziaVPN key, from AmneziaVPN's "Share" or Amnezia's Telegram bots.
+        val key = trimmed.lines().map { it.trim() }.firstOrNull { AmneziaKey.isKey(it) }
+        if (key != null) {
+            addVpnKey(key)
+            val rest = ShareLink.extract(trimmed.lines().filterNot { AmneziaKey.isKey(it.trim()) }.joinToString("\n"))
+            if (rest.isNotEmpty()) {
+                store.addLinks(rest)
+                reload()
+            }
+            return
+        }
         val added = store.addLinks(ShareLink.extract(trimmed))
         reload()
         if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
@@ -1232,6 +1247,10 @@ class AppModel(context: Context) {
 
     /** An AmneziaWG or WireGuard .conf, pasted or from a file; `name` is the file's, if it came from one. */
     fun addConf(text: String, name: String? = null) {
+        if (AmneziaKey.isKey(text)) {
+            addVpnKey(text.trim())
+            return
+        }
         val link = Amnezia.toLink(text, name)
         val ok = Amnezia.isConf(text) && runCatching { Amnezia.parse(link) }.isSuccess
         if (!ok) {
@@ -1241,6 +1260,40 @@ class AppModel(context: Context) {
         val added = store.addLinks(listOf(link))
         reload()
         if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
+    }
+
+    /**
+     * An AmneziaVPN vpn:// key: its servers at once for a self-hosted key, else a config from Amnezia's
+     * API for a key of this phone's (Amnezia Free, Premium), which can take a while and may ask for a captcha.
+     */
+    fun addVpnKey(key: String, answer: Pair<AmneziaKey.Captcha, String>? = null) {
+        markBusy(R.string.vpn_key_working)
+        work.execute {
+            val result = runCatching { AmneziaKey.importKey(app, key, answer) { line -> runCatching { waysLog.appendText("$line\n") } } }
+            ui {
+                markBusy(null)
+                result.onSuccess { outcome ->
+                    when (outcome) {
+                        is AmneziaKey.Outcome.Added -> {
+                            val added = store.addLinks(outcome.links)
+                            reload()
+                            if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
+                        }
+                        is AmneziaKey.Outcome.NeedsCaptcha -> {
+                            amneziaCaptcha = outcome.captcha
+                        }
+                    }
+                    Unit
+                }.onFailure { say(R.string.vpn_key_failed, (it.message ?: it.toString()).take(300)) }
+            }
+        }
+    }
+
+    /** The digits the user read in the captcha; null when they gave up. */
+    fun answerCaptcha(solution: String?) {
+        val captcha = amneziaCaptcha ?: return
+        amneziaCaptcha = null
+        if (solution != null && solution.isNotBlank()) addVpnKey(captcha.key, captcha to solution)
     }
 
     fun addSubscription(url: String) {

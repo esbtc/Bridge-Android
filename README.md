@@ -1,7 +1,10 @@
 **Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
 
 > **Bulldozer** is a changed version of Bridge, not the official Bridge. It adds AmneziaWG and WireGuard configs of your own
-> (paste or pick the `.conf` on the Servers page), and installs beside Bridge as its own app (`io.github.esbtc.bulldozer`).
+> (paste or pick the `.conf` on the Servers page) and AmneziaVPN `vpn://` keys: a self-hosted key from AmneziaVPN's
+> "Share", or an Amnezia Free key from Amnezia's Telegram bot (such as @amnezia_free_iran_bot), for which Bulldozer makes
+> its own WireGuard key and asks Amnezia's API for the config, as the AmneziaVPN app does. It installs beside Bridge as
+> its own app (`io.github.esbtc.bulldozer`).
 > The rest of this page is Bridge's own README.
 
 <div align="center">

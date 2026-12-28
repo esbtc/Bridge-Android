@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.m4hdisa.bridge.AUTO
+import io.github.m4hdisa.bridge.AmneziaKey
 import io.github.m4hdisa.bridge.AppModel
 import io.github.m4hdisa.bridge.Fox
 import io.github.m4hdisa.bridge.OwnRelay
@@ -915,6 +917,43 @@ fun ConfDialog(onAdd: (String, String?) -> Unit, onDismiss: () -> Unit) {
         },
         confirmButton = { PrimaryButton(stringResource(R.string.add), { onAdd(text, name) }, enabled = text.isNotBlank()) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
+    )
+}
+
+/** Amnezia's gateway asks for the digits in a picture before it makes a config for a vpn:// key. */
+@Composable
+fun AmneziaCaptchaDialog(captcha: AmneziaKey.Captcha, onAnswer: (String?) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val picture = remember(captcha) { runCatching { android.graphics.BitmapFactory.decodeByteArray(captcha.image, 0, captcha.image.size)?.asImageBitmap() }.getOrNull() }
+    AlertDialog(
+        onDismissRequest = { onAnswer(null) },
+        containerColor = Bridge.popover,
+        title = { Text(stringResource(R.string.captcha_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                Text(stringResource(R.string.captcha_body), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                if (picture != null) {
+                    Image(picture, contentDescription = null, modifier = Modifier.fillMaxWidth().height(90.dp).background(androidx.compose.ui.graphics.Color.White))
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (captcha.hint.isNotBlank()) {
+                    Text(stringResource(R.string.captcha_hint, captcha.hint), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(16) },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.captcha_answer), color = Bridge.mutedForeground) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { PrimaryButton(stringResource(R.string.captcha_send), { onAnswer(text) }, enabled = text.isNotBlank()) },
+        dismissButton = { TextButton(onClick = { onAnswer(null) }) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
     )
 }
 

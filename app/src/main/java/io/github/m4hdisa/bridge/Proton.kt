@@ -68,19 +68,20 @@ object Proton {
      * `only`: the way the user picked for signing in ("warp", "psiphon", "lantern", "tor" or "server:<id>");
      * only that one is tried, opened for this sign-in alone.
      */
-    fun apiRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)? = null, skip: Set<String> = emptySet(), only: String? = null): Opened? {
-        if (only == null) return sharedRoute(context, halt, onVia, skip)
-        val route = openRoute(context, halt, onVia, skip, only) ?: return null
+    /** `who` names what the route is for in the log: Proton VPN, or Amnezia's API for an AmneziaVPN key. */
+    fun apiRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)? = null, skip: Set<String> = emptySet(), only: String? = null, who: String = "Proton VPN"): Opened? {
+        if (only == null) return sharedRoute(context, halt, onVia, skip, who)
+        val route = openRoute(context, halt, onVia, skip, only, who) ?: return null
         return Opened(route.port, check = { route.alive }) { route.stop() }
     }
 
-    private fun sharedRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)?, skip: Set<String>): Opened? = synchronized(routeLock) {
+    private fun sharedRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)?, skip: Set<String>, who: String): Opened? = synchronized(routeLock) {
         val open = shared?.takeIf { it.alive && skip.isEmpty() }
         if (open == null) shared?.stop()
         shared = open
-        val route = open ?: openRoute(context, halt, onVia, skip)?.also { shared = it; users = 0 }
+        val route = open ?: openRoute(context, halt, onVia, skip, who = who)?.also { shared = it; users = 0 }
         if (route == null) return@synchronized null
-        if (open != null) note(context, "Proton VPN: reaching its API through the way already open for it")
+        if (open != null) note(context, "$who: reaching it through the way already open")
         users++
         var stopped = false
         Opened(route.port, check = { route.alive }) {
@@ -99,8 +100,8 @@ object Proton {
     private var shared: Opened? = null
     private var users = 0
 
-    private fun openRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)?, skip: Set<String> = emptySet(), only: String? = null): Opened? {
-        note(context, if (only == null) "Proton VPN: its site is filtered here, so Bridge reaches it through another of its ways" else "Proton VPN: signing in only through the way chosen ($only)")
+    private fun openRoute(context: Context, halt: () -> Boolean, onVia: ((String) -> Unit)?, skip: Set<String> = emptySet(), only: String? = null, who: String = "Proton VPN"): Opened? {
+        note(context, if (only == null) "$who: filtered here, so Bridge reaches it through another of its ways" else "$who: signing in only through the way chosen ($only)")
         val log = log(context)
         fun works(o: Opened) = Net.pingThroughSocks(o.port, 12_000)
         val own = Store(context).servers.filter { OwnRelay.usable(it) && it.name !in skip }
@@ -108,7 +109,7 @@ object Proton {
             if (halt()) return null
             onVia?.invoke(server.name)
             val o = runCatching { OwnRelay.open(context, server, log) }.getOrNull() ?: continue
-            if (works(o)) return o.also { note(context, "Proton VPN: reaching its API through ${server.name}") }
+            if (works(o)) return o.also { note(context, "$who: reaching it through ${server.name}") }
             o.stop()
         }
         // Each of Bridge's own ways in turn, the quick ones first.
@@ -123,20 +124,20 @@ object Proton {
             if (kind.label in skip) continue
             if (only != null && only != kind.id) continue
             if (!FreeWays.isInstalled(context, kind)) continue
-            note(context, "Proton VPN: trying to reach its API through ${kind.label}")
+            note(context, "$who: trying to reach it through ${kind.label}")
             onVia?.invoke(kind.label)
             val runner = WarpRunner(context, log)
             val free = FreeWays(context) { note(context, it) }
-            val o = runCatching { open(runner, free) }.onFailure { note(context, "Proton VPN: ${kind.label} didn't open (${it.message})") }.getOrNull()
+            val o = runCatching { open(runner, free) }.onFailure { note(context, "$who: ${kind.label} didn't open (${it.message})") }.getOrNull()
             if (o != null && works(o)) {
-                note(context, "Proton VPN: reaching its API through ${kind.label}")
+                note(context, "$who: reaching it through ${kind.label}")
                 return Opened(o.port, check = { o.alive }) { o.stop(); runner.stop(); free.stop() }
             }
             o?.stop()
             runner.stop()
             free.stop()
         }
-        note(context, "Proton VPN: none of Bridge's ways reached its API")
+        note(context, "$who: none of Bridge's ways reached it")
         return null
     }
 

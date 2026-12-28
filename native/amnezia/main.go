@@ -4,14 +4,18 @@
 // WireGuard to filters, in its own network stack, and offers it as a local SOCKS5 port, like
 // libproton.so. A plain WireGuard .conf is AmneziaWG with none of those settings.
 //
-//	libamnezia.so check   --conf FILE                    reads the config and says what it is
-//	libamnezia.so connect --conf FILE --port P [--relay HOST:PORT] [--dns A,B]
+//	libamnezia.so check    --conf FILE                    reads the config and says what it is
+//	libamnezia.so connect  --conf FILE --port P [--relay HOST:PORT] [--dns A,B]
+//	libamnezia.so register --key FILE [--via HOST:PORT] [--uuid U] [--dns A,B]
+//	                       asks Amnezia's API for a config for an Amnezia Free or Premium vpn:// key
+//	                       (register.go); --via is a local SOCKS5 port of another way to reach it
 //
 // Every line meant for Bridge starts with "BRIDGE-AMNEZIA ".
 package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -24,9 +28,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/amnezia-vpn/amneziawg-go/conn"
-	"github.com/amnezia-vpn/amneziawg-go/device"
-	"github.com/amnezia-vpn/amneziawg-go/tun/netstack"
+	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	"github.com/amnezia-vpn/amneziawg-go/v3/device"
+	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 )
 
 func say(format string, a ...any) { fmt.Printf("BRIDGE-AMNEZIA "+format+"\n", a...) }
@@ -51,11 +55,18 @@ func main() {
 	port := fs.Int("port", 0, "connect: local SOCKS5 port")
 	dns := fs.String("dns", "", "the phone's DNS servers, comma-separated; Go can't find them by itself on Android")
 	relay := fs.String("relay", "", "connect: a local SOCKS5 port (host:port) of another way that carries UDP; the tunnel's UDP goes through it")
+	keyFile := fs.String("key", "", "register: a file with the vpn:// key")
+	via := fs.String("via", "", "register: a local SOCKS5 port (host:port) to reach Amnezia's API through")
+	uuid := fs.String("uuid", "", "register: this installation's id, as the AmneziaVPN app sends it")
 	_ = fs.Parse(os.Args[2:])
 	for _, d := range strings.Split(*dns, ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			phoneDNS = append(phoneDNS, d)
 		}
+	}
+	if cmd == "register" {
+		runRegister(*keyFile, *via, *uuid)
+		return
 	}
 	text, err := os.ReadFile(*file)
 	if err != nil {
@@ -76,6 +87,57 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+}
+
+// runRegister prints the server config made for this phone's new key, as base64 of
+// {"server": …, "private_key": …}; "UNREACHABLE …" when nothing of Amnezia's answered, and
+// "CAPTCHA <base64 of {captcha_id, captcha_image, hint, private_key}>" when the gateway asks for one.
+//
+// The file is the vpn:// key, or for the second try {"vpn_key", "private_key", "captcha_id",
+// "captcha_solution"}.
+func runRegister(file, via, uuid string) {
+	text, err := os.ReadFile(file)
+	if err != nil {
+		fail(fmt.Errorf("can't read the key: %w", err))
+	}
+	var again attempt
+	var second struct {
+		VpnKey          string `json:"vpn_key"`
+		PrivateKey      string `json:"private_key"`
+		CaptchaID       string `json:"captcha_id"`
+		CaptchaSolution string `json:"captcha_solution"`
+	}
+	if json.Unmarshal(text, &second) == nil && second.VpnKey != "" {
+		text = []byte(second.VpnKey)
+		again = attempt{private: second.PrivateKey, captchaID: second.CaptchaID, solution: second.CaptchaSolution}
+	}
+	key, err := decodeVpnKey(string(text))
+	if err != nil {
+		fail(err)
+	}
+	r, err := newRegistrar(via, uuid)
+	if err != nil {
+		fail(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	server, private, err := r.register(ctx, key, again)
+	var unreachable errUnreachable
+	var captcha errCaptcha
+	if errors.As(err, &captcha) {
+		out, _ := json.Marshal(map[string]any{"captcha_id": captcha.id, "captcha_image": captcha.image, "hint": captcha.hint, "message": captcha.message, "private_key": private})
+		say("CAPTCHA %s", base64.StdEncoding.EncodeToString(out))
+		os.Exit(3)
+	}
+	if errors.As(err, &unreachable) {
+		say("UNREACHABLE %s", strings.ReplaceAll(err.Error(), "\n", " "))
+		os.Exit(2)
+	}
+	if err != nil {
+		fail(err)
+	}
+	out, _ := json.Marshal(map[string]any{"server": server, "private_key": private})
+	say("CONFIG %s", base64.StdEncoding.EncodeToString(out))
 }
 
 // ---------- connecting ----------

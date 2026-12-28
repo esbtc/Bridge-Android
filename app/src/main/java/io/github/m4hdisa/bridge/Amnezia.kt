@@ -22,7 +22,11 @@ object Amnezia {
     const val SCHEME = "awg"
 
     /** AmneziaWG's own settings: with any of them, it is AmneziaWG rather than WireGuard. */
-    private val OBFUSCATION = setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5")
+    private val OBFUSCATION = setOf(
+        "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
+        // AWG 3 and 3.1, which Amnezia Free uses
+        "headerprotectionkey", "contentpaddingaddition", "randomtrailers",
+    )
 
     /** Until then its port must be open; the handshake itself may come later. */
     private const val READY_MS = 8_000L
@@ -84,7 +88,7 @@ object Amnezia {
         val endpoint = peer["endpoint"]?.takeIf { it.isNotEmpty() } ?: throw LinkException("This WireGuard config has no Endpoint")
         val host = endpoint.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
         val port = endpoint.substringAfterLast(':', "").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw LinkException("This WireGuard config's Endpoint has no port")
-        val amnezia = iface.any { (k, v) -> k in OBFUSCATION && v.isNotEmpty() && v != "0" }
+        val amnezia = iface.any { (k, v) -> k in OBFUSCATION && v.isNotEmpty() && v != "0" && v != "false" }
         val name = URLDecoder.decode(link.substringAfter('#', "").replace("+", "%2B"), "UTF-8").trim()
         // Only says where the server is; the real hop is made at connect time.
         val placeholder = JSONObject().put("type", "wireguard").put("server", host).put("server_port", port)

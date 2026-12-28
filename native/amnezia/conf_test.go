@@ -51,7 +51,7 @@ func TestParseAmneziaConfig(t *testing.T) {
 		t.Fatalf("read wrongly: %+v", c)
 	}
 	p := c.Peers[0]
-	if p.Endpoint != "vpn.example.com:51820" || p.Keepalive != 25 || len(p.AllowedIPs) != 2 || p.PresharedKey == nil {
+	if p.Endpoint != "vpn.example.com:51820" || p.Keepalive != "25" || len(p.AllowedIPs) != 2 || p.PresharedKey == nil {
 		t.Fatalf("peer read wrongly: %+v", p)
 	}
 	u := c.UAPI([]string{"192.0.2.7:51820"})
@@ -105,5 +105,43 @@ func TestParseRefusesBrokenConfig(t *testing.T) {
 func TestHandshakeDone(t *testing.T) {
 	if handshakeDone("public_key=ab\nlast_handshake_time_sec=0\n") || !handshakeDone("last_handshake_time_sec=1735300000\n") {
 		t.Fatal("handshake read wrongly")
+	}
+}
+
+// Amnezia's own servers (Amnezia Free and Premium) send AWG 2's headers as ranges, S3 and S4, and
+// may send AWG 3's settings and a keepalive range.
+func TestParseAwg2And3Settings(t *testing.T) {
+	hp := base64.StdEncoding.EncodeToString([]byte("headerprotectionheaderprotection"))
+	text := "[Interface]\nPrivateKey = " + testPrivate + "\nAddress = 172.29.0.5/32\nJc = 3\nJmin = 10\nJmax = 50\n" +
+		"S1 = 64\nS2 = 67\nS3 = 17\nS4 = 14\nH1 = 1083487391-1083521230\nH2 = 1610297734-1610330291\nH3 = 1924436102 - 1924461212\nH4 = 2116003578-2116024017\n" +
+		"I1 = <r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>\nI2 =\n" +
+		"HeaderProtectionKey = " + hp + "\nContentPaddingAddition = 0-32\nRekeyAfterTime = 100-140\nRandomTrailers = true\nDisableCookies = false\n" +
+		"[Peer]\nPublicKey = " + testPublic + "\nEndpoint = 203.0.113.9:39431\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25-35\n"
+	c, err := ParseConfig(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := c.UAPI([]string{"203.0.113.9:39431"})
+	for _, want := range []string{
+		"s3=17\ns4=14\nh1=1083487391-1083521230\nh2=1610297734-1610330291\nh3=1924436102-1924461212\nh4=2116003578-2116024017\ni1=<r 2><b 0x8580",
+		"header_protection_key=" + hex.EncodeToString([]byte("headerprotectionheaderprotection")) + "\n",
+		"content_padding_addition=0-32\nrekey_after_time=100-140\nrandom_trailers=true\n",
+		"persistent_keepalive_interval=25-35\n",
+	} {
+		if !strings.Contains(u, want) {
+			t.Errorf("UAPI lacks %q:\n%s", want, u)
+		}
+	}
+	if strings.Contains(u, "disable_cookies") || strings.Contains(u, "i2=") {
+		t.Errorf("UAPI has settings that are off:\n%s", u)
+	}
+	for _, bad := range []string{"H1 = 200-100", "H2 = 1-2-3", "H3 = abc", "PersistentKeepalive = 9-1", "HeaderProtectionKey = short", "RandomTrailers = maybe"} {
+		text := "[Interface]\nPrivateKey=" + testPrivate + "\nAddress=10.0.0.2/32\n" + bad + "\n[Peer]\nPublicKey=" + testPublic + "\nEndpoint=1.2.3.4:5\n"
+		if strings.HasPrefix(bad, "Persistent") {
+			text = "[Interface]\nPrivateKey=" + testPrivate + "\nAddress=10.0.0.2/32\n[Peer]\nPublicKey=" + testPublic + "\nEndpoint=1.2.3.4:5\n" + bad + "\n"
+		}
+		if _, err := ParseConfig(text); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
 	}
 }

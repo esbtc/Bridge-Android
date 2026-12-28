@@ -25,7 +25,7 @@ if [ ! -f native/proton/go.sum ]; then
 fi
 # The same for the AmneziaWG client, should its go.sum ever be missing.
 if [ ! -f native/amnezia/go.sum ]; then
-  (cd native/amnezia && "$go" get github.com/amnezia-vpn/amneziawg-go@v0.2.19 && "$go" mod tidy)
+  (cd native/amnezia && "$go" get github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221 && "$go" mod tidy)
   cat native/amnezia/go.mod
 fi
 while read -r abi os arch arm torarch sha; do
@@ -64,9 +64,12 @@ libamnezia.so: part of Bulldozer (GPL-3.0-or-later), source in native/amnezia. I
 Built on amneziawg-go (github.com/amnezia-vpn/amneziawg-go, MIT, Copyright WireGuard LLC),
   gVisor (Apache-2.0, license text in LICENSE-Apache-2.0.txt), github.com/google/btree (Apache-2.0) and
   golang.org/x/crypto, x/net, x/sys and x/time (BSD-3-Clause, Copyright The Go Authors).
+For AmneziaVPN vpn:// keys, how Amnezia's API is asked follows the AmneziaVPN app (github.com/amnezia-vpn/amnezia-client,
+  GPL-3.0) and get_amnezia_free (codeberg.org/mark22k/get_amnezia_free); the gateway's public key is the one
+  github.com/asciimoth/wgo (MIT) pins from AmneziaVPN 5.0.1.5.
 Amnezia and AmneziaWG are the Amnezia team's names. Bulldozer is not made, sponsored or endorsed by them.
 NOTE
-cp "$(cd native/amnezia && "$go" list -m -f '{{.Dir}}' github.com/amnezia-vpn/amneziawg-go)/LICENSE" "$licenses/LICENSE-MIT-amneziawg-go.txt"
+cp "$(cd native/amnezia && "$go" list -m -f '{{.Dir}}' github.com/amnezia-vpn/amneziawg-go/v3)/LICENSE" "$licenses/LICENSE-MIT-amneziawg-go.txt"
 cat > "$licenses/FREE-SOURCE.txt" <<NOTE
 libfree.so and libhello.so: part of Bridge (GPL-3.0-or-later), source in native/free and native/hello.
 How Opera's and VeePN's services are spoken to follows opera-proxy (github.com/Snawoot/opera-proxy and

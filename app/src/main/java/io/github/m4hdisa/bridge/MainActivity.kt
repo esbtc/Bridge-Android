@@ -63,6 +63,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import io.github.m4hdisa.bridge.ui.AddServersSheetContent
 import io.github.m4hdisa.bridge.ui.AppsPage
 import io.github.m4hdisa.bridge.ui.BackgroundPrompt
+import io.github.m4hdisa.bridge.ui.AmneziaCaptchaDialog
 import io.github.m4hdisa.bridge.ui.Bridge
 import io.github.m4hdisa.bridge.ui.BridgeTheme
 import io.github.m4hdisa.bridge.ui.BusyBar
@@ -289,6 +290,9 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
             onPage(Screen.Servers)
             model.addConf(text, name)
         }, onDismiss = { confDialog = false })
+    }
+    model.amneziaCaptcha?.let { captcha ->
+        AmneziaCaptchaDialog(captcha, onAnswer = { model.answerCaptcha(it) })
     }
     if (publicDialog) {
         PublicConfigsDialog(onConfirm = {
