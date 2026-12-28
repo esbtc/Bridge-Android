@@ -1,0 +1,29 @@
+# Bulldozer: publish a CI run's debug APKs (signed with the debug key, installable) as a test pre-release.
+name: Publish test APKs
+on:
+  push:
+    branches: [publish]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: "52205364803"
+      TAG: bulldozer-test-1
+    steps:
+      - name: Get the debug APKs from the CI run
+        run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
+      - name: Publish them as a pre-release
+        run: |
+          cat > notes.md <<'NOTES'
+          Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
+
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build: AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free).
+          Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
+
+          بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
+          NOTES
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 1" --notes-file notes.md apks/*.apk
