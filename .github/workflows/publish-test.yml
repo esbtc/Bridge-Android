@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52218538215"
-      TAG: bulldozer-test-2
+      RUN_ID: "52356754760"
+      TAG: bulldozer-test-3
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
@@ -21,10 +21,15 @@ jobs:
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build: hide.me with your own free hide.me account (make one at member.hide.me), plus AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free). hide.me is a trademark of eVenture; not endorsed.
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 3, hide.me fixes:
+          - When hide.me refuses the saved sign-in at connect (401), Bulldozer renews it from the old token, keeps it and connects once more; you are asked to sign in again only if the renewal is refused too.
+          - Through another way (a relay or a way in), each hide.me server gets 30 s instead of 12, and the way in gets hide.me's host name instead of this phone's DNS answer.
+          - hide.me errors now say their step (sign-in, sign-in renewal, connect) and show hide.me's own answer when it gives one.
+          - The app is called Bulldozer on its screens.
+          Also: AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free). hide.me is a trademark of eVenture; not endorsed.
           Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          تازه: hide.me با حساب رایگان خودتان (ساخت حساب در member.hide.me).
+          تازه در hide.me: اگر سرور ورود ذخیره‌شده را در مرحله‌ی اتصال رد کند (401)، بولدوزر آن را تازه می‌کند و یک بار دیگر وصل می‌شود؛ از راه رله هر سرور ۳۰ ثانیه وقت دارد و نام سرور به رله داده می‌شود؛ پیام‌های خطا مرحله را می‌گویند. نام برنامه روی صفحه‌ها «بولدوزر» است.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 2" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 3" --notes-file notes.md apks/*.apk
