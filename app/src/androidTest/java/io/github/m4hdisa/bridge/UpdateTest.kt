@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.fail
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -16,6 +17,9 @@ class UpdateTest {
 
     @Test
     fun aRealReleaseIsFoundDownloadedAndRefusedWithTheWrongKey() {
+        // Bridge Plus checks its own repository, which may have no published release yet: nothing to test then.
+        val none = runCatching { (java.net.URL(Updates.LATEST_RELEASE).openConnection() as java.net.HttpURLConnection).run { connectTimeout = 15_000; readTimeout = 15_000; responseCode == 404 } }.getOrDefault(false)
+        assumeFalse("no published release in ${Updates.LATEST_RELEASE}", none)
         val updater = Updater(context)
         val info = updater.latest(null, current = "0.0.1")
         assertNotNull(info)
