@@ -14,8 +14,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Bridge Plus, a fork: an app ID of its own, so it installs beside Bridge (Kotlin packages stay as they are).
-        applicationId = "io.github.esbtc.bridgeplus"
+        // Bulldozer, a fork: an app ID of its own, so it installs beside Bridge (Kotlin packages stay as they are).
+        applicationId = "io.github.esbtc.bulldozer"
         // libbox.aar is built for Android 7 and up.
         minSdk = 24
         targetSdk = 36

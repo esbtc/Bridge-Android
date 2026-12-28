@@ -12,7 +12,7 @@
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M34.7,29.5 L39.3,29.5 A10.7,10.7 0 0 0 60.7,29.5 L65.3,29.5 A10.7,10.7 0 0 0 76,40.2 L76,45.2 A10.7,10.7 0 0 0 65.3,55.9 L60.7,55.9 A10.7,10.7 0 0 0 39.3,55.9 L34.7,55.9 A10.7,10.7 0 0 0 24,45.2 L24,40.2 A10.7,10.7 0 0 0 34.7,29.5 Z M34.7,55.9 L39.2,55.9 L39.2,70.3 L34.7,70.3 Z M60.8,55.9 L65.3,55.9 L65.3,70.3 L60.8,70.3 Z" />
-        <!-- Bridge Plus's mark: a plus beside the bridge. -->
+        <!-- Bulldozer's mark: a plus beside the bridge. -->
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M66,16.5 L78,16.5 L78,20.5 L66,20.5 Z M70,12.5 L74,12.5 L74,24.5 L70,24.5 Z" />

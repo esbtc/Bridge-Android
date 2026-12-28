@@ -3,7 +3,7 @@
 # from the app's library folder, so they go there under libraries' names, like Xray and Aether:
 #   libfree.so      Bridge's own client for Opera's and VeePN's free services and VPN Gate (native/free)
 #   libproton.so    Bridge's own client for Proton VPN with the user's own account (native/proton)
-#   libamnezia.so   Bridge Plus's client for AmneziaWG and WireGuard configs of the user's own (native/amnezia)
+#   libamnezia.so   Bulldozer's client for AmneziaWG and WireGuard configs of the user's own (native/amnezia)
 #   libhello.so     Bridge's own relay that hides WARP's server name from the firewall (native/hello)
 #   libtor.so, liblyrebird.so   Tor and its bridges' program, unmodified, from the Tor Project's
 #                   Tor Expert Bundle for Android, checked against the release's own hashes
@@ -59,12 +59,12 @@ Built on go-srp (github.com/ProtonMail/go-srp, MIT, Copyright Proton AG) with go
 Proton and Proton VPN are trademarks of Proton AG. Bridge is not made, sponsored or endorsed by Proton AG.
 NOTE
 cat > "$licenses/AMNEZIA-SOURCE.txt" <<NOTE
-libamnezia.so: part of Bridge Plus (GPL-3.0-or-later), source in native/amnezia. It connects with the user's own
+libamnezia.so: part of Bulldozer (GPL-3.0-or-later), source in native/amnezia. It connects with the user's own
   AmneziaWG or WireGuard config, as the AmneziaVPN app does.
 Built on amneziawg-go (github.com/amnezia-vpn/amneziawg-go, MIT, Copyright WireGuard LLC),
   gVisor (Apache-2.0, license text in LICENSE-Apache-2.0.txt), github.com/google/btree (Apache-2.0) and
   golang.org/x/crypto, x/net, x/sys and x/time (BSD-3-Clause, Copyright The Go Authors).
-Amnezia and AmneziaWG are the Amnezia team's names. Bridge Plus is not made, sponsored or endorsed by them.
+Amnezia and AmneziaWG are the Amnezia team's names. Bulldozer is not made, sponsored or endorsed by them.
 NOTE
 cp "$(cd native/amnezia && "$go" list -m -f '{{.Dir}}' github.com/amnezia-vpn/amneziawg-go)/LICENSE" "$licenses/LICENSE-MIT-amneziawg-go.txt"
 cat > "$licenses/FREE-SOURCE.txt" <<NOTE

@@ -1,6 +1,6 @@
 **Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
 
-> **بریج پلاس** نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. کانفیگ‌های AmneziaWG و WireGuard خودتان را به آن افزوده
+> **بولدوزر** نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. کانفیگ‌های AmneziaWG و WireGuard خودتان را به آن افزوده
 > (متن یا فایل ‎`.conf` را در صفحه‌ی سرورها بچسبانید یا انتخاب کنید) و کنار Bridge، به‌عنوان برنامه‌ای جدا، نصب می‌شود.
 > بقیه‌ی این صفحه README خود Bridge است.
 

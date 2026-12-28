@@ -17,7 +17,7 @@ class UpdateTest {
 
     @Test
     fun aRealReleaseIsFoundDownloadedAndRefusedWithTheWrongKey() {
-        // Bridge Plus checks its own repository, which may have no published release yet: nothing to test then.
+        // Bulldozer checks its own repository, which may have no published release yet: nothing to test then.
         val none = runCatching { (java.net.URL(Updates.LATEST_RELEASE).openConnection() as java.net.HttpURLConnection).run { connectTimeout = 15_000; readTimeout = 15_000; responseCode == 404 } }.getOrDefault(false)
         assumeFalse("no published release in ${Updates.LATEST_RELEASE}", none)
         val updater = Updater(context)
