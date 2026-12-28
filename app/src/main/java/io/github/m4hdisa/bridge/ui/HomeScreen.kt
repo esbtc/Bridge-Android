@@ -541,7 +541,11 @@ private fun MapKey(color: Color, text: String, country: String?) {
 
 
 /** "vless / ws / tls" reads as "VLESS". */
-fun protocolOf(kind: String): String = kind.substringBefore(" / ").uppercase()
+fun protocolOf(kind: String): String = when (kind) {
+    "amneziawg" -> "AmneziaWG"
+    "wireguard" -> "WireGuard"
+    else -> kind.substringBefore(" / ").uppercase()
+}
 
 private const val IRAN_FLAG = "🇮🇷"
 

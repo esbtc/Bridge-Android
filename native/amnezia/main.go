@@ -1,0 +1,202 @@
+// Bridge's own client for AmneziaWG, and plain WireGuard, with a config of the user's own: it
+// connects with amneziawg-go (github.com/amnezia-vpn/amneziawg-go, MIT), the WireGuard fork whose
+// junk packets, padding and headers (Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5) make it look unlike
+// WireGuard to filters, in its own network stack, and offers it as a local SOCKS5 port, like
+// libproton.so. A plain WireGuard .conf is AmneziaWG with none of those settings.
+//
+//	libamnezia.so check   --conf FILE                    reads the config and says what it is
+//	libamnezia.so connect --conf FILE --port P [--relay HOST:PORT] [--dns A,B]
+//
+// Every line meant for Bridge starts with "BRIDGE-AMNEZIA ".
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/amnezia-vpn/amneziawg-go/conn"
+	"github.com/amnezia-vpn/amneziawg-go/device"
+	"github.com/amnezia-vpn/amneziawg-go/tun/netstack"
+)
+
+func say(format string, a ...any) { fmt.Printf("BRIDGE-AMNEZIA "+format+"\n", a...) }
+
+func fail(err error) {
+	say("ERROR %s", strings.ReplaceAll(err.Error(), "\n", " "))
+	os.Exit(1)
+}
+
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fail(errors.New("usage: libamnezia.so check|connect --conf FILE"))
+	}
+	cmd := os.Args[1]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	file := fs.String("conf", "", "the AmneziaWG or WireGuard .conf")
+	port := fs.Int("port", 0, "connect: local SOCKS5 port")
+	dns := fs.String("dns", "", "the phone's DNS servers, comma-separated; Go can't find them by itself on Android")
+	relay := fs.String("relay", "", "connect: a local SOCKS5 port (host:port) of another way that carries UDP; the tunnel's UDP goes through it")
+	_ = fs.Parse(os.Args[2:])
+	for _, d := range strings.Split(*dns, ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			phoneDNS = append(phoneDNS, d)
+		}
+	}
+	text, err := os.ReadFile(*file)
+	if err != nil {
+		fail(fmt.Errorf("can't read the config: %w", err))
+	}
+	c, err := ParseConfig(string(text))
+	if err != nil {
+		fail(err)
+	}
+	switch cmd {
+	case "check":
+		say("OK %s", jsonText(map[string]any{"amnezia": c.IsAmnezia(), "endpoint": c.Peers[0].Endpoint, "peers": len(c.Peers)}))
+	case "connect":
+		err = connect(c, *port, *relay)
+	default:
+		err = fmt.Errorf("unknown command %q", cmd)
+	}
+	if err != nil {
+		fail(err)
+	}
+}
+
+// ---------- connecting ----------
+
+func connect(c *Config, port int, relay string) error {
+	if port == 0 {
+		return errors.New("--port is needed")
+	}
+	if relay != "" {
+		// Before anything else: a way that can't carry UDP would only make the server look dead.
+		s, err := dialAssociate(relay)
+		if err != nil {
+			return fmt.Errorf("%s can't carry the tunnel's UDP: %v", relay, err)
+		}
+		s.close()
+		say("NOTE the tunnel goes through %s", relay)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	t, err := open(ctx, c, relay)
+	if err != nil {
+		return err
+	}
+	go t.watchHandshake(ctx, relay != "")
+	return t.serve(ctx, port)
+}
+
+// open brings the tunnel up in its own network stack.
+func open(ctx context.Context, c *Config, relay string) (*tunnel, error) {
+	endpoints := make([]string, len(c.Peers))
+	for i, p := range c.Peers {
+		host, portText, _ := net.SplitHostPort(p.Endpoint)
+		lc, cancel := context.WithTimeout(ctx, 15*time.Second)
+		ips, err := lookup(lc, host)
+		cancel()
+		if err != nil || len(ips) == 0 {
+			return nil, fmt.Errorf("couldn't find the server %s: %v", host, err)
+		}
+		endpoints[i] = net.JoinHostPort(ips[0], portText)
+	}
+	var local []netip.Addr
+	for _, a := range c.Addresses {
+		local = append(local, a.Addr())
+	}
+	tun, tnet, err := netstack.CreateNetTUN(local, c.DNS, c.MTU)
+	if err != nil {
+		return nil, err
+	}
+	bind := conn.NewDefaultBind()
+	if relay != "" {
+		bind = &socksBind{proxy: relay}
+	}
+	dev := device.NewDevice(tun, bind, device.NewLogger(device.LogLevelSilent, ""))
+	if err := dev.IpcSet(c.UAPI(endpoints)); err != nil {
+		dev.Close()
+		return nil, fmt.Errorf("the config was refused: %w", err)
+	}
+	if err := dev.Up(); err != nil {
+		dev.Close()
+		return nil, err
+	}
+	kind := "WireGuard"
+	if c.IsAmnezia() {
+		kind = "AmneziaWG"
+	}
+	say("SERVER %s", jsonText(map[string]any{"kind": kind, "endpoint": endpoints[0]}))
+	return &tunnel{dev: dev, net: tnet, local: local}, nil
+}
+
+type tunnel struct {
+	dev   *device.Device
+	net   *netstack.Net
+	local []netip.Addr
+}
+
+// watchHandshake says when the server first answers (or that it hasn't yet), for the log only: the
+// port is offered at once, so a server that answers late still works.
+func (t *tunnel) watchHandshake(ctx context.Context, relayed bool) {
+	wait := 20 * time.Second
+	if relayed {
+		wait = 30 * time.Second
+	}
+	until := time.Now().Add(wait)
+	for time.Now().Before(until) && ctx.Err() == nil {
+		state, err := t.dev.IpcGet()
+		if err == nil && handshakeDone(state) {
+			say("CONNECTED")
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	say("NOTE the server hasn't answered in %d s", int(wait.Seconds()))
+}
+
+// handshakeDone: whether the UAPI state shows a handshake with any peer.
+func handshakeDone(state string) bool {
+	for _, line := range strings.Split(state, "\n") {
+		if v, ok := strings.CutPrefix(line, "last_handshake_time_sec="); ok && v != "0" && v != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *tunnel) serve(ctx context.Context, port int) error {
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.dev.Close()
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		l.Close()
+	}()
+	say("READY %d", port)
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			t.dev.Close()
+			return nil
+		}
+		go t.handle(ctx, c)
+	}
+}

@@ -2,8 +2,8 @@ name: Build
 
 on:
   push:
-    # test-* branches build the private test versions (in Bridge-Android-dev).
-    branches: [main, 'test-*']
+    # test-* branches build the private test versions (in Bridge-Android-dev); amneziawg is Bridge Plus's.
+    branches: [main, 'test-*', amneziawg]
   workflow_dispatch:
 
 # Files pass between the jobs through the cache, which has room of its own, and the finished APKs
@@ -153,6 +153,9 @@ jobs:
         with:
           go-version: 1.26.10
           cache: false
+      - name: Test the AmneziaWG client (a real tunnel on this machine)
+        working-directory: native/amnezia
+        run: go test -count=1 ./...
       - name: Build the free-network client and the relay, and get Tor, checked against known hashes
         run: bash .github/get-free.sh
       - name: Get Lantern's core
@@ -203,7 +206,23 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Show the APK sizes
         run: find app/build/outputs/apk -name '*.apk' -exec ls -l {} +
+      # Bridge Plus: the APKs as the run's artifacts. The debug ones are signed with the debug key and install
+      # as they are; the release ones are unsigned (the release key isn't in this repository).
+      - name: Keep the debug APKs (installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-plus-debug-apks
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+      - name: Keep the release APKs (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-plus-release-unsigned-apks
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
       - name: The release APKs (unsigned), as a draft release to be signed
+        # Only where there is a release to sign; a fork without the key still has the artifacts above.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "ci-${{ github.run_id }}" --draft --target "${{ github.sha }}" --title "CI ${{ github.run_id }} (unsigned)" --notes "Unsigned build, deleted once signed." app/build/outputs/apk/release/*.apk

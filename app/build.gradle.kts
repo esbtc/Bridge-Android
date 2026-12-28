@@ -14,7 +14,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.m4hdisa.bridge"
+        // Bridge Plus, a fork: an app ID of its own, so it installs beside Bridge (Kotlin packages stay as they are).
+        applicationId = "io.github.esbtc.bridgeplus"
         // libbox.aar is built for Android 7 and up.
         minSdk = 24
         targetSdk = 36
@@ -63,7 +64,7 @@ android {
             keepDebugSymbols += "**/libaether.so"
             keepDebugSymbols += "**/libpsiphon.so"
             // The other free ways (see .github/get-free.sh).
-            for (name in listOf("free", "hello", "tor", "lyrebird")) keepDebugSymbols += "**/lib$name.so"
+            for (name in listOf("free", "hello", "proton", "amnezia", "tor", "lyrebird")) keepDebugSymbols += "**/lib$name.so"
         }
     }
 

@@ -23,6 +23,8 @@ data class BoxInput(
     val proxy: LocalAccess?,
     val xrayPorts: Map<String, Int> = emptyMap(),
     val xrayAuth: LocalAccess? = null,
+    /** AmneziaWG and WireGuard configs' local SOCKS ports (by server id), from libamnezia.so; one without a port is left out. */
+    val amneziaPorts: Map<String, Int> = emptyMap(),
     val directIps: List<String> = emptyList(),
     /** The local SOCKS port of the free way in use (see Tunnels), when one is chosen instead of a server. */
     val wayPort: Int? = null,
@@ -103,6 +105,9 @@ object BoxConfig {
                 JSONObject().put("type", "socks").put("server", "127.0.0.1").put("server_port", port).put("version", "5").also { o ->
                     input.xrayAuth?.let { o.put("username", it.user).put("password", it.secret) }
                 }
+            } else if (parsed.usesAmnezia) {
+                val port = input.amneziaPorts[id] ?: return@forEachIndexed
+                JSONObject().put("type", "socks").put("server", "127.0.0.1").put("server_port", port).put("version", "5")
             } else {
                 // Through a free way: the config connects inside it.
                 JSONObject(parsed.outbound.toString()).also { o -> if (input.throughPort != null) o.put("detour", THROUGH_TAG) }

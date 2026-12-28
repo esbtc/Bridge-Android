@@ -33,7 +33,8 @@ class UpdateRejected(message: String) : IOException(message)
 
 /** The rules of an update, without Android, so unit tests can check them. */
 object Updates {
-    const val LATEST_RELEASE = "https://api.github.com/repos/m4hdisa/Bridge-Android/releases/latest"
+    // Bridge Plus's own releases, never upstream Bridge's: its APK is another app, signed by another key.
+    const val LATEST_RELEASE = "https://api.github.com/repos/esbtc/Bridge-Android/releases/latest"
 
     private val VERSION = Regex("^\\d+(\\.\\d+)*$")
 

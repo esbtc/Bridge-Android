@@ -9,10 +9,12 @@ import java.net.URLDecoder
 /**
  * A share link turned into an outbound for the core that runs it. For servers only Xray can run,
  * `xray` is the Xray outbound and `outbound` only says where the server is; at connect time
- * sing-box gets a SOCKS hop into the Xray process instead.
+ * sing-box gets a SOCKS hop into the Xray process instead. For AmneziaWG and WireGuard configs,
+ * `amnezia` is the .conf, run by libamnezia.so the same way (see Amnezia).
  */
-data class ParsedLink(val name: String, val host: String, val port: Int, val kind: String, val outbound: JSONObject, val xray: JSONObject? = null) {
+data class ParsedLink(val name: String, val host: String, val port: Int, val kind: String, val outbound: JSONObject, val xray: JSONObject? = null, val amnezia: String? = null) {
     val usesXray get() = xray != null
+    val usesAmnezia get() = amnezia != null
 }
 
 open class LinkException(message: String) : Exception(message)
@@ -40,6 +42,7 @@ object ShareLink {
                 "ss" -> shadowsocks(text)
                 "hysteria2", "hy2" -> hysteria2(text)
                 "tuic" -> tuic(text)
+                Amnezia.SCHEME -> Amnezia.parse(text)
                 "" -> throw LinkException("This is not a share link")
                 else -> throw LinkException("$scheme:// links are not supported")
             }
@@ -73,6 +76,8 @@ object ShareLink {
     fun extract(text: String): List<String> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList()
+        // An AmneziaWG or WireGuard .conf, pasted or from a file, is one server.
+        if (Amnezia.isConf(trimmed)) return listOf(Amnezia.toLink(trimmed))
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) return ConfigFile.links(trimmed)
         var body = trimmed
         if ("://" !in trimmed && BASE64.matches(trimmed.filterNot { it.isWhitespace() })) {

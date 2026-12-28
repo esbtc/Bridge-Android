@@ -1,3 +1,9 @@
+**Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
+
+> **بریج پلاس** نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. کانفیگ‌های AmneziaWG و WireGuard خودتان را به آن افزوده
+> (متن یا فایل ‎`.conf` را در صفحه‌ی سرورها بچسبانید یا انتخاب کنید) و کنار Bridge، به‌عنوان برنامه‌ای جدا، نصب می‌شود.
+> بقیه‌ی این صفحه README خود Bridge است.
+
 <div align="center">
 
 <a href="https://github.com/m4hdisa/Bridge-Android/releases/latest"><img src="docs/hero-fa.png" alt="Bridge برای اندروید: فیلترشکن و VPN رایگان، با WARP رایگان در ۱۲ کشور، Firefox VPN، یابنده‌ی SNI و کانفیگ‌های V2Ray / Xray"></a>

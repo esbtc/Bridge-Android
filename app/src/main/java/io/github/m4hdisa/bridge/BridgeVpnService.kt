@@ -66,6 +66,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var server: CommandServer? = null
     private var monitor: NetworkMonitor? = null
     private var xray: XrayProcess? = null
+    /** libamnezia.so, one for each AmneziaWG or WireGuard config in the connection. */
+    private val amnezia = java.util.concurrent.CopyOnWriteArrayList<Opened>()
 
     /** The free way in use, and Free WARP's runner when that is WARP on the phone's own line. */
     private var tunnels: Tunnels? = null
@@ -198,6 +200,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             val forXray = input.servers.filter { it.second.usesXray }
             if (store.detailedLog) input = input.copy(logLevel = "debug")
             if (forXray.isNotEmpty()) input = startXray(input, forXray, store.includeSelf, store.detailedLog)
+            val forAmnezia = input.servers.filter { it.second.usesAmnezia }
+            if (forAmnezia.isNotEmpty()) input = startAmnezia(input, forAmnezia, store.selected, store.includeSelf, warpLog)
             var built = BoxConfig.build(input)
             val monitor = NetworkMonitor(this).also { this.monitor = it }
             monitor.start()
@@ -273,6 +277,32 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             xrayLog.appendText("Xray couldn't start, so ${servers.size} servers that need it are left out: ${e.message}\n")
             input
         }
+    }
+
+    /**
+     * Starts libamnezia.so for the AmneziaWG and WireGuard configs, the chosen one first and at most
+     * MAX_AMNEZIA of them, each on its own local SOCKS port, and returns the input with those ports.
+     * One that doesn't start is left out and the rest still connect, as with Xray.
+     */
+    private fun startAmnezia(input: BoxInput, servers: List<Pair<String, ParsedLink>>, selected: String, bridgeOnVpn: Boolean, log: File): BoxInput {
+        val picked = (servers.filter { it.first == selected } + servers.filter { it.first != selected }).take(MAX_AMNEZIA)
+        val pool = Executors.newFixedThreadPool(picked.size)
+        val ports = try {
+            pool.invokeAll(
+                picked.map { (id, parsed) ->
+                    Callable {
+                        runCatching { Amnezia.start(this, id, parsed.amnezia!!, freePort(), input.throughPort, log) }
+                            .onFailure { log.appendText("${parsed.name}: ${it.message}\n") }
+                            .getOrNull()?.let { opened -> amnezia += opened; id to opened.port }
+                    }
+                },
+            ).mapNotNull { runCatching { it.get() }.getOrNull() }.toMap()
+        } finally {
+            pool.shutdownNow()
+        }
+        // With Bridge's own traffic in the VPN (the emulator test), the servers' addresses stay off it.
+        val ips = if (bridgeOnVpn) resolveAll(picked.map { it.second.host }).values.distinct() else emptyList()
+        return input.copy(amneziaPorts = ports, directIps = (input.directIps + ips).distinct())
     }
 
     /** Each name's first IPv4 address (or IPv6 if it has none), found in parallel within a few seconds. */
@@ -356,6 +386,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         server = null
         runCatching { xray?.stop() }
         xray = null
+        for (o in amnezia) o.stop()
+        amnezia.clear()
         // Firefox VPN's core keeps running for the Servers page; only its proxy goes off.
         runCatching { tunnels?.stop() }
         tunnels = null
@@ -806,6 +838,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         const val ACTION_STOP = "io.github.m4hdisa.bridge.STOP"
         const val LOG_FILE = "box.log"
         const val XRAY_LOG_FILE = "xray.log"
+        /** libamnezia.so runs once per config: a few at most, the chosen one first. */
+        private const val MAX_AMNEZIA = 4
         const val WARP_LOG_FILE = "warp.log"
         const val EXTRA_KEEP_LOGS = "keepLogs"
         private const val CACHE_PREFIX = "box-cache-"

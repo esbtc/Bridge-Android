@@ -846,7 +846,7 @@ private fun SourceSheet(model: AppModel, subscription: Subscription?, servers: L
 
 /** What "Add servers" offers. */
 @Composable
-fun AddServersSheetContent(model: AppModel, onDone: () -> Unit, onEnter: () -> Unit, onPublic: () -> Unit, onScan: () -> Unit) {
+fun AddServersSheetContent(model: AppModel, onDone: () -> Unit, onEnter: () -> Unit, onPublic: () -> Unit, onScan: () -> Unit, onConf: () -> Unit = {}) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         Text(stringResource(R.string.add_servers), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
@@ -869,7 +869,53 @@ fun AddServersSheetContent(model: AppModel, onDone: () -> Unit, onEnter: () -> U
             onDone()
             onPublic()
         })
+        HorizontalDivider(color = Bridge.border)
+        SettingRow(Icons.KeyRound, stringResource(R.string.menu_conf), stringResource(R.string.menu_conf_hint), onClick = {
+            onDone()
+            onConf()
+        })
     }
+}
+
+/** An AmneziaWG or WireGuard .conf: its text pasted, or the file picked. */
+@Composable
+fun ConfDialog(onAdd: (String, String?) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            // A .conf is a few hundred bytes; anything much bigger isn't one.
+            context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText().take(64 * 1024) }
+        }.getOrNull()?.let { text = it }
+        name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()?.substringBeforeLast(".conf")?.ifEmpty { null }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Bridge.popover,
+        title = { Text(stringResource(R.string.conf_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(stringResource(R.string.conf_hint), color = Bridge.mutedForeground) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMono),
+                    minLines = 6,
+                    maxLines = 12,
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                FillButton(stringResource(R.string.conf_file), Icons.Download, { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { PrimaryButton(stringResource(R.string.add), { onAdd(text, name) }, enabled = text.isNotBlank()) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
+    )
 }
 
 /** The text field for a link or a subscription address. */

@@ -60,6 +60,12 @@
     <string name="menu_paste">جای‌گذاری از کلیپ‌بورد</string>
     <string name="menu_paste_hint">لینک‌ها، آدرس اشتراک یا کانفیگ JSON</string>
     <string name="menu_paste_short">جای‌گذاری</string>
+    <string name="app_name">بریج پلاس</string>
+    <string name="menu_conf">افزودن کانفیگ AmneziaWG / WireGuard</string>
+    <string name="menu_conf_hint">متن فایل ‎.conf را بچسبانید یا خود فایل را انتخاب کنید</string>
+    <string name="conf_title">کانفیگ AmneziaWG یا WireGuard</string>
+    <string name="conf_file">انتخاب فایل ‎.conf</string>
+    <string name="conf_invalid">این کانفیگ AmneziaWG یا WireGuard نیست: باید [Interface] با PrivateKey و Address، و [Peer] با PublicKey و Endpoint داشته باشد</string>
     <string name="menu_enter">وارد کردن لینک یا اشتراک</string>
     <string name="menu_enter_hint">vless://، vmess://، trojan://، ss://، hysteria2://، tuic:// یا https://</string>
     <string name="menu_public">کانفیگ‌های عمومی رایگان</string>
@@ -147,6 +153,7 @@
     <string name="language_system">زبان گوشی</string>
     <string name="about">درباره</string>
     <string name="version">نسخه‌ی %1$s</string>
+    <string name="fork_credit">Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android\n\nبریج پلاس نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. کانفیگ‌های AmneziaWG و WireGuard را با amneziawg-go (MIT، github.com/amnezia-vpn/amneziawg-go) به آن افزوده است.</string>
     <string name="credits">Bridge ساخته‌ی m4hdisa: github.com/m4hdisa/Bridge-Android. نرم‌افزار آزاد با مجوز GPL-3.0 و شرط‌های افزوده (ADDITIONAL-TERMS.md): هر نسخه‌ی کپی باید همین نام سازنده را نگه دارد و نام و آیکون خودش را داشته باشد. با sing-box (GPL-3.0-or-later)، Xray (MPL-2.0) برای WARP رایگان، Aether (AGPL-3.0) و Psiphon (GPL-3.0)، و برای Firefox VPN، هسته‌ی Arman VPN (GPL-3.0، github.com/armanlife/arman-vpn-client) کار می‌کند، همه بدون تغییر. Tor و پل‌هایش بدون تغییر از پروژه‌ی Tor می‌آیند؛ Lantern با هسته‌ی کلاینت خود Lantern، یعنی radiance (GPL-3.0، github.com/getlantern/radiance)، بدون تغییر کار می‌کند و ساخته یا تأییدشده‌ی Lantern نیست؛ برای Opera، VeePN و VPN Gate برنامه‌ی خود Bridge به کار می‌رود که روی gVisor (Apache-2.0) ساخته شده. Firefox VPN ساخته، متعلق یا تأییدشده‌ی موزیلا نیست. کد QR: ZXing (Apache-2.0). فونت‌ها: Geist و وزیرمتن (SIL OFL 1.1). آیکون‌ها: Lucide (ISC) و Phosphor (MIT). Bridge با این پروژه‌ها ارتباطی ندارد.</string>
     <string name="privacy_title">حریم خصوصی</string>
     <string name="privacy_hint">سرورها و تنظیمات شما روی همین گوشی می‌مانند. Bridge هیچ اطلاعاتی درباره‌ی شما جایی نمی‌فرستد.</string>

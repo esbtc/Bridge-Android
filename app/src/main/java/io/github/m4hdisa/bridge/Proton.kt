@@ -143,7 +143,7 @@ object Proton {
     fun proxyArgs(route: Opened?) = route?.let { listOf("--api-proxy", "127.0.0.1:${it.port}") }.orEmpty()
 
     /** The phone's own DNS servers: a Go program on Android can't find them by itself. */
-    private fun dns(context: Context): List<String> = runCatching {
+    fun dns(context: Context): List<String> = runCatching {
         val c = context.getSystemService(ConnectivityManager::class.java)
         fun real(n: android.net.Network) = c.getNetworkCapabilities(n)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
         @Suppress("DEPRECATION")

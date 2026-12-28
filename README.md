@@ -1,3 +1,9 @@
+**Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
+
+> **Bridge Plus** is a changed version of Bridge, not the official Bridge. It adds AmneziaWG and WireGuard configs of your own
+> (paste or pick the `.conf` on the Servers page), and installs beside Bridge as its own app (`io.github.esbtc.bridgeplus`).
+> The rest of this page is Bridge's own README.
+
 <div align="center">
 
 <a href="https://github.com/m4hdisa/Bridge-Android/releases/latest"><img src="docs/hero.png" alt="Bridge for Android: a free VPN. Free WARP in 12 countries, Firefox VPN, an SNI finder and your own V2Ray / Xray configs"></a>

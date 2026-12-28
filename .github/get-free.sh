@@ -3,6 +3,7 @@
 # from the app's library folder, so they go there under libraries' names, like Xray and Aether:
 #   libfree.so      Bridge's own client for Opera's and VeePN's free services and VPN Gate (native/free)
 #   libproton.so    Bridge's own client for Proton VPN with the user's own account (native/proton)
+#   libamnezia.so   Bridge Plus's client for AmneziaWG and WireGuard configs of the user's own (native/amnezia)
 #   libhello.so     Bridge's own relay that hides WARP's server name from the firewall (native/hello)
 #   libtor.so, liblyrebird.so   Tor and its bridges' program, unmodified, from the Tor Project's
 #                   Tor Expert Bundle for Android, checked against the release's own hashes
@@ -22,9 +23,14 @@ if [ ! -f native/proton/go.sum ]; then
   (cd native/proton && "$go" get github.com/ProtonMail/go-srp@v0.0.7 golang.zx2c4.com/wireguard@latest && "$go" mod tidy)
   cat native/proton/go.mod
 fi
+# The same for the AmneziaWG client, should its go.sum ever be missing.
+if [ ! -f native/amnezia/go.sum ]; then
+  (cd native/amnezia && "$go" get github.com/amnezia-vpn/amneziawg-go@v0.2.19 && "$go" mod tidy)
+  cat native/amnezia/go.mod
+fi
 while read -r abi os arch arm torarch sha; do
   mkdir -p "$jni/$abi"
-  for part in free hello proton; do
+  for part in free hello proton amnezia; do
     (cd "native/$part" && CGO_ENABLED=0 GOOS=$([ "$part" = hello ] && echo linux || echo "$os") GOARCH=$arch GOARM=$arm \
       "$go" build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "$jni/$abi/lib$part.so" .)
   done
@@ -52,6 +58,15 @@ Built on go-srp (github.com/ProtonMail/go-srp, MIT, Copyright Proton AG) with go
   and golang.org/x/crypto, x/net and x/sys (BSD-3-Clause, Copyright The Go Authors).
 Proton and Proton VPN are trademarks of Proton AG. Bridge is not made, sponsored or endorsed by Proton AG.
 NOTE
+cat > "$licenses/AMNEZIA-SOURCE.txt" <<NOTE
+libamnezia.so: part of Bridge Plus (GPL-3.0-or-later), source in native/amnezia. It connects with the user's own
+  AmneziaWG or WireGuard config, as the AmneziaVPN app does.
+Built on amneziawg-go (github.com/amnezia-vpn/amneziawg-go, MIT, Copyright WireGuard LLC),
+  gVisor (Apache-2.0, license text in LICENSE-Apache-2.0.txt), github.com/google/btree (Apache-2.0) and
+  golang.org/x/crypto, x/net, x/sys and x/time (BSD-3-Clause, Copyright The Go Authors).
+Amnezia and AmneziaWG are the Amnezia team's names. Bridge Plus is not made, sponsored or endorsed by them.
+NOTE
+cp "$(cd native/amnezia && "$go" list -m -f '{{.Dir}}' github.com/amnezia-vpn/amneziawg-go)/LICENSE" "$licenses/LICENSE-MIT-amneziawg-go.txt"
 cat > "$licenses/FREE-SOURCE.txt" <<NOTE
 libfree.so and libhello.so: part of Bridge (GPL-3.0-or-later), source in native/free and native/hello.
 How Opera's and VeePN's services are spoken to follows opera-proxy (github.com/Snawoot/opera-proxy and
@@ -73,4 +88,4 @@ Bridge runs them as separate programs. "Tor" is a trademark of The Tor Project, 
 of the Tor Project and is not sponsored or endorsed by it.
 NOTE
 rm -rf "$tmp"
-ls -l "$jni"/*/lib{free,hello,tor,lyrebird}.so
+ls -l "$jni"/*/lib{free,hello,proton,amnezia,tor,lyrebird}.so

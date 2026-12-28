@@ -413,6 +413,8 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 }
                 SettingsSheet.Credits -> {
                     Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+                    // The credit Bridge's terms ask a copy to keep, no smaller than the copy's own name.
+                    Text(stringResource(R.string.fork_credit), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                     Text(stringResource(R.string.credits), style = MaterialTheme.typography.bodySmall)
                 }
                 SettingsSheet.Privacy -> {

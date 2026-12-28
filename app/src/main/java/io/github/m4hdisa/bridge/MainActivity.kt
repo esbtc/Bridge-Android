@@ -67,6 +67,7 @@ import io.github.m4hdisa.bridge.ui.Bridge
 import io.github.m4hdisa.bridge.ui.BridgeTheme
 import io.github.m4hdisa.bridge.ui.BusyBar
 import io.github.m4hdisa.bridge.ui.ConnectedLight
+import io.github.m4hdisa.bridge.ui.ConfDialog
 import io.github.m4hdisa.bridge.ui.EnterLinkDialog
 import io.github.m4hdisa.bridge.ui.FreePage
 import io.github.m4hdisa.bridge.ui.HomeScreen
@@ -198,6 +199,7 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
     val snackbar = remember { SnackbarHostState() }
     var addSheet by remember { mutableStateOf(false) }
     var enterDialog by remember { mutableStateOf(false) }
+    var confDialog by remember { mutableStateOf(false) }
     var publicDialog by remember { mutableStateOf(false) }
     var appFilter by rememberSaveable { mutableStateOf("") }
     var log by remember { mutableStateOf("") }
@@ -268,7 +270,7 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
 
     if (addSheet) {
         ModalBottomSheet(onDismissRequest = { addSheet = false }, sheetState = rememberModalBottomSheetState(), containerColor = Bridge.popover) {
-            AddServersSheetContent(model, onDone = { addSheet = false }, onEnter = { enterDialog = true }, onPublic = { publicDialog = true }, onScan = onScan)
+            AddServersSheetContent(model, onDone = { addSheet = false }, onEnter = { enterDialog = true }, onPublic = { publicDialog = true }, onScan = onScan, onConf = { confDialog = true })
         }
     }
     if (model.updateSheet) UpdateSheet(model)
@@ -280,6 +282,13 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
             onPage(Screen.Servers)
             model.addText(it)
         }, onDismiss = { enterDialog = false })
+    }
+    if (confDialog) {
+        ConfDialog(onAdd = { text, name ->
+            confDialog = false
+            onPage(Screen.Servers)
+            model.addConf(text, name)
+        }, onDismiss = { confDialog = false })
     }
     if (publicDialog) {
         PublicConfigsDialog(onConfirm = {

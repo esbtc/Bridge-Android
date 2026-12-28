@@ -1230,6 +1230,19 @@ class AppModel(context: Context) {
         if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
     }
 
+    /** An AmneziaWG or WireGuard .conf, pasted or from a file; `name` is the file's, if it came from one. */
+    fun addConf(text: String, name: String? = null) {
+        val link = Amnezia.toLink(text, name)
+        val ok = Amnezia.isConf(text) && runCatching { Amnezia.parse(link) }.isSuccess
+        if (!ok) {
+            say(R.string.conf_invalid)
+            return
+        }
+        val added = store.addLinks(listOf(link))
+        reload()
+        if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
+    }
+
     fun addSubscription(url: String) {
         val existing = store.subscriptions.firstOrNull { it.url == url }
         val subscription = existing ?: Subscription(UUID.randomUUID().toString(), url, Uri.parse(url).host ?: url)
@@ -1356,8 +1369,8 @@ class AppModel(context: Context) {
                             val delay = when {
                                 session != null && tag != null -> bestOf { Clash.delay(session.clash, tag) }
                                 p == null -> DELAY_FAILED
-                                // Hysteria2 and TUIC run over UDP, so a TCP connection says nothing about them.
-                                p.outbound.optString("type") in setOf("hysteria2", "tuic") -> null
+                                // Hysteria2, TUIC and WireGuard run over UDP, so a TCP connection says nothing about them.
+                                p.outbound.optString("type") in setOf("hysteria2", "tuic", "wireguard") -> null
                                 else -> bestOf { Net.tcpDelay(p.host, p.port) }
                             }
                             if (delay != null) results[s.id] = delay
