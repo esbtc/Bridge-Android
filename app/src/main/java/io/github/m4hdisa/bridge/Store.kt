@@ -236,6 +236,21 @@ class Store(context: Context) {
         get() = prefs.getBoolean("waysFolded", false)
         set(value) = prefs.edit().putBoolean("waysFolded", value).apply()
 
+    /** Free keys the user brought for the IP quality check (IpCheck); kept only on the phone, empty = not used. */
+    var ipKeys: IpCheck.Keys
+        get() = IpCheck.Keys(
+            prefs.getString("ipKey.ipapiIs", "") ?: "",
+            prefs.getString("ipKey.ipqs", "") ?: "",
+            prefs.getString("ipKey.scamalytics", "") ?: "",
+            prefs.getString("ipKey.ip2location", "") ?: "",
+        )
+        set(value) = prefs.edit()
+            .putString("ipKey.ipapiIs", value.ipapiIs.trim())
+            .putString("ipKey.ipqs", value.ipqs.trim())
+            .putString("ipKey.scamalytics", value.scamalytics.trim())
+            .putString("ipKey.ip2location", value.ip2location.trim())
+            .apply()
+
     /** The Dashboard's path shows the relay too and lets it be chosen. */
     var pro: Boolean
         get() = prefs.getBoolean("pro", false)

@@ -319,7 +319,7 @@ private fun LinkRow(icon: ImageVector, title: String, line: String?, value: Stri
     }
 }
 
-private enum class SettingsSheet { Language, Credits, Privacy }
+private enum class SettingsSheet { Language, Credits, Privacy, IpKeys }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -365,6 +365,10 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 ToggleRow(Icons.Zap, stringResource(R.string.fake_ip), stringResource(R.string.fake_ip_hint), model.fakeIp, { model.changeFakeIp(it) })
                 HorizontalDivider(color = Bridge.border)
                 ToggleRow(Icons.ScrollText, stringResource(R.string.detailed_log), stringResource(R.string.detailed_log_hint), model.detailedLog, { model.changeDetailedLog(it) })
+            }
+            SetGroup(stringResource(R.string.ip_keys_title)) {
+                val n = model.ipKeys.let { k -> listOf(k.ipapiIs, k.ipqs, k.scamalytics, k.ip2location).count { it.isNotBlank() } }
+                LinkRow(Icons.KeyRound, stringResource(R.string.ip_keys_title), stringResource(R.string.ip_keys_line), if (n > 0) stringResource(R.string.ip_keys_count, n) else null) { sheet = SettingsSheet.IpKeys }
             }
             SetGroup(stringResource(R.string.appearance)) {
                 LinkRow(Icons.Languages, stringResource(R.string.language), null, languages.getValue(chosenLanguage)) { sheet = SettingsSheet.Language }
@@ -417,6 +421,7 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                     Text(stringResource(R.string.fork_credit), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                     Text(stringResource(R.string.credits), style = MaterialTheme.typography.bodySmall)
                 }
+                SettingsSheet.IpKeys -> IpKeysSheet(model) { sheet = null }
                 SettingsSheet.Privacy -> {
                     Text(stringResource(R.string.privacy_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
                     Text(stringResource(R.string.privacy_hint), style = MaterialTheme.typography.bodySmall)
@@ -425,3 +430,34 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
         }
     }
 }
+
+/** The optional free keys for the IP quality check; each is used only when filled in, and kept only on the phone. */
+@Composable
+private fun IpKeysSheet(model: AppModel, done: () -> Unit) {
+    val now = model.ipKeys
+    var ipapiIs by remember { mutableStateOf(now.ipapiIs) }
+    var ipqs by remember { mutableStateOf(now.ipqs) }
+    var scamalytics by remember { mutableStateOf(now.scamalytics) }
+    var ip2location by remember { mutableStateOf(now.ip2location) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.ip_keys_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.ip_keys_hint), style = MaterialTheme.typography.bodySmall)
+        KeyField(ipapiIs, { ipapiIs = it }, R.string.ip_key_ipapiis)
+        KeyField(ipqs, { ipqs = it }, R.string.ip_key_ipqs)
+        KeyField(scamalytics, { scamalytics = it }, R.string.ip_key_scamalytics)
+        KeyField(ip2location, { ip2location = it }, R.string.ip_key_ip2location)
+        PrimaryButton(stringResource(R.string.ip_keys_save), {
+            model.changeIpKeys(io.github.m4hdisa.bridge.IpCheck.Keys(ipapiIs, ipqs, scamalytics, ip2location))
+            done()
+        }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun KeyField(value: String, onChange: (String) -> Unit, label: Int) = androidx.compose.material3.OutlinedTextField(
+    value, { onChange(it.filter { c -> !c.isWhitespace() }.take(120)) }, Modifier.fillMaxWidth(),
+    label = { Text(stringResource(label)) }, singleLine = true,
+    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand),
+    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+)

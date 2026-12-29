@@ -854,7 +854,7 @@ class AppModel(context: Context) {
                         }
                         if (moved) servers = store.servers
                         // How clean the exit's address looks, once an address.
-                        if (health.ip != null && ipReport?.ip != health.ip) checkIp()
+                        if (health.ip != null && ipReport?.ip != health.ip && ipReportFor != health.ip) checkIp()
                     }
                 }
                 val every = if (visible) HEALTH_EVERY_MS else HEALTH_HIDDEN_EVERY_MS
@@ -1145,6 +1145,23 @@ class AppModel(context: Context) {
     private val ipReports = java.util.concurrent.ConcurrentHashMap<String, IpCheck.Report>()
     private var ipAsked: String? = null
 
+    /** The exit address the shown report was asked for: some ways (Tor, Lantern, Psiphon) leave from another address for another site, so the report's own address can differ. */
+    var ipReportFor by mutableStateOf<String?>(null)
+        private set
+
+    /** Free keys for the IP quality check (ipapi.is, IPQS, Scamalytics, IP2Location.io), from Settings. */
+    var ipKeys by mutableStateOf(store.ipKeys)
+        private set
+
+    fun changeIpKeys(keys: IpCheck.Keys) {
+        if (keys == ipKeys) return
+        store.ipKeys = keys
+        ipKeys = keys
+        // Other sources now: what was found is asked again.
+        ipReports.clear()
+        if (running) checkIp(force = true)
+    }
+
     /** Asks the lookup services about the exit's address, through the VPN, once an address (or again on `force`). */
     fun checkIp(force: Boolean = false) {
         val session = VpnState.session ?: return
@@ -1156,15 +1173,21 @@ class AppModel(context: Context) {
         val known = ip?.let { ipReports[it] }?.takeIf { !force && System.currentTimeMillis() - it.at < IP_REPORT_FRESH_MS }
         if (known != null) {
             ipReport = known
+            ipReportFor = ip
             return
         }
         ipChecking = true
+        val keys = ipKeys
+        // Whatever way or config is in use, through the tunnel itself: the sources see the exit's own address.
         work.execute {
-            val report = runCatching { IpCheck.check({ url -> runCatching { Net.through(session.proxy, url, 10_000) }.getOrNull()?.takeIf { it.ok }?.body }) }.getOrNull()
-            report?.let { ipReports[it.ip] = it }
+            val report = runCatching { IpCheck.check({ url -> runCatching { Net.through(session.proxy, url, 10_000) }.getOrNull()?.takeIf { it.ok }?.body }, keys = keys) }.getOrNull()
+            report?.let { r -> ipReports[r.ip] = r; ip?.let { ipReports[it] = r } }
             ui {
                 ipChecking = false
-                if (report != null) ipReport = report
+                if (report != null) {
+                    ipReport = report
+                    ipReportFor = ip
+                }
             }
         }
     }
@@ -1182,6 +1205,7 @@ class AppModel(context: Context) {
         work.execute {
             if (ExitPool.nextExit()) ui {
                 ipReport = null
+                ipReportFor = null
                 checkNow()
             }
         }

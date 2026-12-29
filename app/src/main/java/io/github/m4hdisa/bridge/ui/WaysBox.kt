@@ -319,12 +319,15 @@ private fun GephAccount(model: AppModel) {
 /** The public exits now: the exit in use, how clean its address looks, and "Next exit". */
 @Composable
 private fun PoolNow(model: AppModel) {
-    val report = model.ipReport?.takeIf { model.throughPool && it.ip == model.health.ip }
+    val report = model.ipReport?.takeIf { model.throughPool && (it.ip == model.health.ip || model.ipReportFor == model.health.ip) }
     if (report != null) CleanLine(report)
     if (model.throughPool) OutlineButton(stringResource(R.string.pool_next), { model.poolNext() }, Modifier.fillMaxWidth(), height = 36.dp)
 }
 
-/** One line on how clean an exit's address looks: its score and risk, then where it is and whose it is. */
+/**
+ * How clean an exit's address looks, scored per ipcheck.ing's method: the score and risk, where it is and whose,
+ * and on a tap the attributes behind it (data center, proxy, VPN, Tor, residential, mobile, abuse, ASN-geo match).
+ */
 @Composable
 internal fun CleanLine(report: io.github.m4hdisa.bridge.IpCheck.Report, modifier: Modifier = Modifier) {
     val score = report.score
@@ -349,7 +352,8 @@ internal fun CleanLine(report: io.github.m4hdisa.bridge.IpCheck.Report, modifier
         if (report.tor == true) add("Tor")
         if (report.mobile == true) add(stringResource(R.string.ip_flag_mobile))
     }
-    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 4.dp, vertical = 2.dp)) {
         Text(
             stringResource(R.string.ip_clean_title, score?.toString() ?: "?", riskText) + if (flags.isNotEmpty()) " · " + flags.joinToString(", ") else "",
             style = MaterialTheme.typography.labelLarge,
@@ -357,8 +361,57 @@ internal fun CleanLine(report: io.github.m4hdisa.bridge.IpCheck.Report, modifier
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val where = listOfNotNull(report.country, report.city, report.org, report.asn).joinToString(" · ")
-        if (where.isNotEmpty()) Text("⁦$where⁩", style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val where = listOfNotNull(report.ip, report.country, report.city, report.org ?: report.isp, report.asn).joinToString(" · ")
+        Text("⁦$where⁩", style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(if (open) R.string.ip_details_hide else R.string.ip_details_show), style = MaterialTheme.typography.labelMedium, color = Bridge.brand)
+        if (open) IpDetails(report)
+    }
+}
+
+/** The attributes behind the score, as ipcheck.ing lists them, then the sources that answered. */
+@Composable
+private fun IpDetails(report: io.github.m4hdisa.bridge.IpCheck.Report) {
+    val yes = stringResource(R.string.ip_yes)
+    val no = stringResource(R.string.ip_no)
+    val unknown = stringResource(R.string.ip_unknown)
+    fun yn(v: Boolean?) = when (v) { true -> yes; false -> no; null -> unknown }
+    val dc = report.hosting == true || report.hostingVotes > 0
+    val anonMulti = report.anonVotes >= 2
+    val abuse = stringResource(
+        when (report.abuse) {
+            io.github.m4hdisa.bridge.IpCheck.Abuse.None -> R.string.ip_abuse_none
+            io.github.m4hdisa.bridge.IpCheck.Abuse.Low -> R.string.ip_abuse_low
+            io.github.m4hdisa.bridge.IpCheck.Abuse.Medium -> R.string.ip_abuse_medium
+            io.github.m4hdisa.bridge.IpCheck.Abuse.High -> R.string.ip_abuse_high
+            null -> R.string.ip_unknown
+        },
+    )
+    val native = report.native
+    val rows = listOf(
+        stringResource(R.string.ip_attr_datacenter) to yn(if (dc) true else report.hosting),
+        stringResource(R.string.ip_attr_proxy) to yn(report.proxy) + if (report.proxy == true && anonMulti) " ×${report.anonVotes}" else "",
+        stringResource(R.string.ip_attr_vpn) to yn(report.vpn),
+        "Tor" to yn(report.tor),
+        stringResource(R.string.ip_attr_residential) to yn(report.residential ?: if (dc) false else null),
+        stringResource(R.string.ip_attr_mobile) to yn(report.mobile),
+        stringResource(R.string.ip_attr_residential_proxy) to yn(report.residentialProxy),
+        stringResource(R.string.ip_attr_abuse) to abuse,
+        stringResource(R.string.ip_attr_native) to (yn(native) + if (native == false && report.asnCountry != null) " (AS: ${report.asnCountry})" else ""),
+    )
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((name, value) in rows) {
+            Row(Modifier.fillMaxWidth()) {
+                Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+            }
+        }
+        for ((name, value) in report.metrics) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("⁦$name⁩", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text("⁦$value⁩", style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+            }
+        }
+        Text(stringResource(R.string.ip_method_note, report.sources.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
