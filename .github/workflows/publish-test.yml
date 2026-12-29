@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52510825425"
-      TAG: bulldozer-test-7
+      RUN_ID: "52597578183"
+      TAG: bulldozer-test-8
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
@@ -21,20 +21,21 @@ jobs:
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 7:
-          - IP score now follows ipcheck.ing's method. The score on Home ("IP quality N/100, per ipcheck.ing's method") is worked out the way ipcheck.ing explains its IP Quality score: network type (data center, home line, mobile), anonymity (proxy, VPN, Tor; one source or several), abuse history, the network's (ASN's) neighbourhood and ASN-geo match. It is Bulldozer's own code, with no sign-in and not ipcheck.ing's own number, so it can differ by a few points (in tests: 39 where ipcheck.ing said 39, 72 where it said 74).
-          - It works for every way and config: WARP, Psiphon, Geph, Opera, VeePN, 1VPN, Browsec, Lantern, Tor, Proton, Firefox, your own Xray/AWG configs and the public exits, asked through the connection itself.
-          - Tap the score for its details: data center, proxy, VPN, Tor, residential line, mobile, residential proxy, abuse history, ASN-Geo match, and the sources that answered.
-          - Sources need no key: ip-api.com, proxycheck.io, IP2Location.io, StopForumSpam, DNS blocklists, RIPEstat, PeeringDB. Optional free keys (Settings > IP quality check): ipapi.is, IPQualityScore, Scamalytics, IP2Location.io.
-          - A score of 100 now needs a positive sign of a home or mobile line.
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 8:
+          - Favorite exits: while connected, tap "Save as favorite" on Home. For a public exit Bulldozer keeps that exact config (with the way it went through), for your own configs the config itself, and for WARP, Psiphon, Tor, Geph, Browsec and the other free ways (which pick their own servers) the way and its settings. The star at the top of Home opens Favorites: connect straight to one, rename it, delete it. A starred public exit is used as it is, never swapped for a new pick; Next exit leaves it. Favorites stay through restarts and list refreshes.
+          - Green when connected: the light at the top of Home and the connect button turn green instead of blue.
+          - Kill switch (Settings > Protection and sounds, off by default): while the tunnel is down, reconnecting or switching ways or exits, apps on the VPN get no internet at all instead of your own line, and Bulldozer keeps trying to reconnect; Home says "Kill switch: blocking traffic". Only Disconnect lets go. Apps left out of the VPN and Bulldozer's own requests work as before. It cannot cover the moment Android itself closes Bulldozer: for that, the new "Android's VPN settings" button opens the page where you turn on Always-on VPN and Block connections without VPN.
+          - Sounds: a short soft chime on connect and another on disconnect (also when the connection drops). Off in Settings with "Connection sounds"; quiet when the phone is on silent, vibrate or Do Not Disturb.
+          - The notification and quick settings tile show the bulldozer icon.
+          Also: IP quality score, public exits behind WARP, Geph, Browsec, WARP, AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys.
           Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          نسخه‌ی آزمایشی ۷:
-          - امتیاز آی‌پی حالا از روش ipcheck.ing پیروی می‌کند. امتیاز صفحه‌ی اصلی («کیفیت آی‌پی N از ۱۰۰، به روش ipcheck.ing») همان‌طور حساب می‌شود که ipcheck.ing امتیاز IP Quality خودش را توضیح می‌دهد: نوع شبکه (دیتاسنتر، اینترنت خانگی، موبایل)، ناشناس‌سازی (پراکسی، VPN، Tor؛ از یک منبع یا چند منبع)، سابقه‌ی سوءاستفاده، وضع شبکه‌ی ASN و هم‌خوانی ASN و کشور. این کد خود بولدوزر است، بی ورود به حساب، و عدد خود ipcheck.ing نیست؛ ممکن است چند امتیاز فرق کند (در آزمایش: ۳۹ جایی که ipcheck.ing گفت ۳۹، و ۷۲ جایی که گفت ۷۴).
-          - برای همه‌ی راه‌ها و کانفیگ‌ها کار می‌کند: WARP، سایفون، Geph، Opera، VeePN، 1VPN، Browsec، Lantern، Tor، Proton، Firefox، کانفیگ‌های Xray/AWG خودتان و خروجی‌های عمومی؛ از راه خود اتصال پرسیده می‌شود.
-          - روی امتیاز بزنید تا جزئیاتش را ببینید: دیتاسنتر، پراکسی، VPN، Tor، اینترنت خانگی، موبایل، پراکسی خانگی، سابقه‌ی سوءاستفاده، هم‌خوانی ASN و کشور، و منبع‌هایی که جواب دادند.
-          - منبع‌ها کلید نمی‌خواهند. کلیدهای رایگان اختیاری (تنظیمات > سنجش کیفیت آی‌پی): ipapi.is، IPQualityScore، Scamalytics، IP2Location.io.
-          - امتیاز ۱۰۰ حالا فقط با نشانه‌ی روشن اینترنت خانگی یا موبایل داده می‌شود.
+          نسخه‌ی آزمایشی ۸:
+          - خروجی‌های علاقه‌مندی: وقتی وصل هستید، در صفحه‌ی اصلی «ذخیره در علاقه‌مندی‌ها» را بزنید. برای خروجی عمومی، بولدوزر دقیقاً همان کانفیگ را (همراه راهی که از آن رد شد) نگه می‌دارد، برای کانفیگ‌های خودتان خود کانفیگ را، و برای WARP، سایفون، Tor، Geph، Browsec و دیگر راه‌های رایگان (که سرورشان را خودشان انتخاب می‌کنند) خود راه و تنظیماتش را. ستاره‌ی بالای صفحه‌ی اصلی فهرست علاقه‌مندی‌ها را باز می‌کند: مستقیم وصل شوید، نامش را عوض کنید یا حذفش کنید. خروجی عمومی ستاره‌دار همان‌طور که هست به کار می‌رود و با انتخاب تازه عوض نمی‌شود؛ «خروجی بعدی» آن را رها می‌کند. علاقه‌مندی‌ها با بستن برنامه و تازه شدن فهرست از بین نمی‌روند.
+          - سبز در حالت وصل: نور بالای صفحه‌ی اصلی و دکمه‌ی اتصال به جای آبی سبز می‌شوند.
+          - کلید قطع اضطراری (Kill switch) (تنظیمات > محافظت و صدا، پیش‌فرض خاموش): وقتی تونل قطع است، دوباره وصل می‌شود یا راه یا خروجی عوض می‌شود، برنامه‌های روی VPN اصلاً اینترنت ندارند و به اینترنت خودِ شما برنمی‌گردند، و بولدوزر مدام برای وصل شدن دوباره تلاش می‌کند؛ صفحه‌ی اصلی می‌گوید «کلید قطع اضطراری: ترافیک مسدود است». فقط «قطع اتصال» آن را آزاد می‌کند. برنامه‌هایی که بیرون از VPN گذاشته‌اید و درخواست‌های خود بولدوزر مثل قبل کار می‌کنند. لحظه‌ای را که خود اندروید بولدوزر را می‌بندد پوشش نمی‌دهد: برای آن، دکمه‌ی تازه‌ی «تنظیمات VPN اندروید» صفحه‌ای را باز می‌کند که در آن «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن می‌کنید.
+          - صدا: یک صدای کوتاه و آرام هنگام وصل شدن و یکی دیگر هنگام قطع شدن (حتی وقتی اتصال خودش قطع می‌شود). در تنظیمات با «صدای اتصال» خاموش می‌شود؛ وقتی گوشی بی‌صدا، لرزشی یا روی «مزاحم نشوید» است پخش نمی‌شود.
+          - اعلان و کاشی تنظیمات سریع آیکون بولدوزر را نشان می‌دهند.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 7" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 8" --notes-file notes.md apks/*.apk
