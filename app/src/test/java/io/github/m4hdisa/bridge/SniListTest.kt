@@ -197,11 +197,15 @@ class SniListTest {
         assertEquals(Warp.Names("openai.com", true), Warp.Names.fromJson("""{"sni":"openai.com","chosen":true,"working":[],"cut":{"openai.com":$now}}"""))
     }
 
-    /** Android refuses plain http to anything but the phone itself (network_security_config.xml), and no test on this machine would notice. */
+    /**
+     * Android refuses plain http to anything but the phone itself (network_security_config.xml), and no test on this machine would notice.
+     * A line marked `// raw-socket-http` is fetched as raw bytes over a socket through the tunnel (Net.urlThroughSocks, Net.through),
+     * which that rule doesn't cover, so it may name a plain http address (ip-api.com has no https on its free plan).
+     */
     @Test
     fun `nothing in Bridge asks the internet over plain http`() {
         val plain = File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().map { f.name to it } }
-            .filter { (_, line) -> Regex("\"http://(?!127\\.0\\.0\\.1|localhost)[a-z0-9]").containsMatchIn(line) }.toList()
+            .filter { (_, line) -> Regex("\"http://(?!127\\.0\\.0\\.1|localhost)[a-z0-9]").containsMatchIn(line) && !line.trimEnd().endsWith("// raw-socket-http") }.toList()
         assertEquals(emptyList<Pair<String, String>>(), plain)
     }
 

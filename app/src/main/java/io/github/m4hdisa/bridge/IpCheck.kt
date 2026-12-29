@@ -16,7 +16,8 @@ import org.json.JSONObject
  * Without Android in it, so unit tests can check the parsing and the score.
  */
 object IpCheck {
-    const val IP_API = "http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp,org,as,mobile,proxy,hosting"
+    /** Plain http (no https on its free plan): only ever fetched as raw bytes over a socket through the tunnel (Net), which Android's cleartext rule doesn't cover. */
+    const val IP_API = "http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp,org,as,mobile,proxy,hosting" // raw-socket-http
     const val IPAPI_IS = "https://api.ipapi.is/"
     fun proxycheck(ip: String) = "https://proxycheck.io/v2/$ip?vpn=1&asn=1"
 
