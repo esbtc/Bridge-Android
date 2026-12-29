@@ -1,5 +1,6 @@
 package io.github.m4hdisa.bridge
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -55,7 +56,7 @@ object IpCheck {
             tor?.let { o.put("tor", it) }
             abuser?.let { o.put("abuser", it) }
             mobile?.let { o.put("mobile", it) }
-            o.put("sources", org.json.JSONArray(sources))
+            o.put("sources", JSONArray(sources))
         }
 
         companion object {

@@ -80,7 +80,7 @@ class GephTest {
     }
 
     @Test
-    fun `account codes are digits; the kept account and latencies survive`() {
+    fun `account codes are digits, the kept account and latencies survive`() {
         assertEquals("111122223333444455556666", Geph.cleanCode(" 1111 2222-3333 4444 5555 6666 "))
         assertNull(Geph.cleanCode("hello"))
         assertNull(Geph.cleanCode("1234"))

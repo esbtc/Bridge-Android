@@ -41,7 +41,7 @@ class PoolListTest {
     }
 
     @Test
-    fun `configs that worked go first, the cleanest first; then untested in random order; failures last`() {
+    fun `configs that worked go first, the cleanest first, then untested in random order, failures last`() {
         val now = 100L * 3600_000
         val more = (10..30).map { PoolList.Candidate("l$it", "203.0.113.$it:443", null, org.json.JSONObject()) }
         val all = parsed + more

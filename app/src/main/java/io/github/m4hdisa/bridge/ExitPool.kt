@@ -146,14 +146,13 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
     }
 
     /** An exit that answered: its port in its batch, its config, and what ip-api.com said of its address. */
-    inner class Ready(val port: Int, val candidate: PoolList.Candidate, val report: IpCheck.Report, val ms: Int, val batch: Batch)
+    private inner class Ready(val port: Int, val candidate: PoolList.Candidate, val report: IpCheck.Report, val ms: Int, val batch: Batch)
 
     private val ready = CopyOnWriteArrayList<Ready>()
     private val batches = CopyOnWriteArrayList<Batch>()
 
     @Volatile
-    var current: Ready? = null
-        private set
+    private var current: Ready? = null
     private val stopped = AtomicBoolean(false)
     private val refilling = AtomicBoolean(false)
     private var queue: ArrayDeque<PoolList.Candidate> = ArrayDeque()

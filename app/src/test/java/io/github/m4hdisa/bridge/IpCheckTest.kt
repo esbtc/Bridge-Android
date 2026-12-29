@@ -45,7 +45,7 @@ class IpCheckTest {
     }
 
     @Test
-    fun `a data centre's address is medium risk; a proxy in a data centre high; a home line low`() {
+    fun `a data centre's address is medium risk, a proxy in a data centre high, a home line low`() {
         val lt = IpCheck.merge(listOf(IpCheck.parseIpApi(ipApi), IpCheck.parseIpapiIs(ipapiIsSpent), IpCheck.parseProxycheck(proxycheck, "88.216.197.28")))!!
         assertEquals(listOf("ip-api.com", "ipapi.is", "proxycheck.io"), lt.sources)
         assertEquals(65, lt.score)
