@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52612417630"
-      TAG: bulldozer-test-9
+      RUN_ID: "52620461217"
+      TAG: bulldozer-test-10
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
@@ -21,19 +21,27 @@ jobs:
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 9:
-          - Check on ipcheck.ing: while connected, tap "Check on ipcheck.ing" on Home, under the IP quality score. The real ipcheck.ing site opens inside Bulldozer, and all of its traffic goes through the tunnel you are connected with (any way or config), so ipcheck.ing checks your exit address, never your own line. If you are not connected, or the connection drops or changes, the page does not load. WebRTC is turned off on that page, because it would go around the tunnel.
-          - Sign in to ipcheck.ing on the page yourself, once; you stay signed in. Google may refuse to sign in inside apps: if it does, use email sign-in. Each check uses your own free monthly ipcheck.ing quota; Bulldozer never contacts ipcheck.ing unless you open this page.
-          - When the page shows "IP Quality N/100", Bulldozer reads it and Home shows "ipcheck.ing: N/100 (checked HH:MM)" for that exit address, next to Bulldozer's own score.
-          - Back, reload and close buttons at the top of the page.
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 10 (fixes signing in to ipcheck.ing inside Bulldozer):
+          - Sign in with Google or GitHub now opens its sign-in window inside Bulldozer, over the page and through the same tunnel; it closes by itself when you're signed in, and the page reloads signed in. Test 9 couldn't open that window, which gave "auth/network-request-failed" or "The requested action is invalid".
+          - The page and its sign-in window present themselves as Chrome on Android, so Google accepts the sign-in. If Google still says this browser isn't allowed, use GitHub.
+          - Bulldozer's local proxy password is now given to every connection the page opens (test 9 gave it only 3 times, so later requests, such as the sign-in's, could fail).
+          - On public exits, the exit is kept while ipcheck.ing is open, so the whole sign-in is from one address (Next exit still moves it).
+          - Once signed in, the score can appear a few seconds after the page: Bulldozer keeps reading the page while it is open and Home shows "ipcheck.ing: N/100 (checked HH:MM)" for the current exit as soon as it appears.
+          - If a sign-in request fails, the screen names it (for example "apis.google.com (net::ERR_TIMED_OUT)"); please send a screenshot of that line.
+          - New secondary button: open ipcheck.ing in your own browser (it goes through the VPN unless Per-App mode leaves it out). Its score can't come back to Home.
+          Still: WebRTC off on the page, no direct fallback, nothing sent to ipcheck.ing unless you open it.
           Also: favorite exits, kill switch, IP quality score, public exits behind WARP, Geph, Browsec, WARP, AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys.
           Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          نسخه‌ی آزمایشی ۹:
-          - بررسی در ipcheck.ing: وقتی وصل هستید، در صفحه‌ی اصلی زیر امتیاز کیفیت آی‌پی، «بررسی در ipcheck.ing» را بزنید. خود سایت ipcheck.ing داخل بولدوزر باز می‌شود و همه‌ی ترافیکش از راه تونلی می‌رود که با آن وصل هستید (هر راه یا کانفیگی)، پس ipcheck.ing آدرس خروجی شما را می‌سنجد، نه اینترنت خودتان را. اگر وصل نباشید، یا اتصال قطع شود یا عوض شود، صفحه باز نمی‌شود. WebRTC در این صفحه خاموش است، چون تونل را دور می‌زند.
-          - خودتان یک بار در همین صفحه وارد حساب ipcheck.ing شوید؛ واردشده می‌مانید. ممکن است گوگل ورود در داخل برنامه‌ها را نپذیرد؛ در این صورت با ایمیل وارد شوید. هر بررسی از سهمیه‌ی رایگان ماهانه‌ی خود شما در ipcheck.ing کم می‌کند؛ بولدوزر تا این صفحه را باز نکنید هیچ‌وقت سراغ ipcheck.ing نمی‌رود.
-          - وقتی صفحه «IP Quality N/100» را نشان دهد، بولدوزر آن را می‌خواند و صفحه‌ی اصلی برای همان آدرس خروجی «ipcheck.ing: N/100 (بررسی در ساعت …)» را کنار امتیاز خود بولدوزر نشان می‌دهد.
-          - دکمه‌های بازگشت، بارگذاری دوباره و بستن بالای صفحه.
+          نسخه‌ی آزمایشی ۱۰ (درست شدن ورود به ipcheck.ing داخل بولدوزر):
+          - ورود با گوگل یا گیت‌هاب حالا پنجره‌ی ورودش را داخل بولدوزر، روی صفحه و از همان تونل باز می‌کند؛ وقتی وارد شدید خودش بسته می‌شود و صفحه واردشده دوباره بار می‌شود. نسخه‌ی ۹ نمی‌توانست این پنجره را باز کند و برای همین «auth/network-request-failed» یا «The requested action is invalid» می‌داد.
+          - صفحه و پنجره‌ی ورود خود را Chrome اندروید معرفی می‌کنند تا گوگل ورود را بپذیرد. اگر گوگل باز هم گفت این مرورگر مجاز نیست، با گیت‌هاب وارد شوید.
+          - رمز پراکسی محلی بولدوزر حالا به همه‌ی اتصال‌های صفحه داده می‌شود (نسخه‌ی ۹ فقط سه بار می‌داد و درخواست‌های بعدی، مثل درخواست‌های ورود، ممکن بود ناموفق شوند).
+          - روی خروجی‌های عمومی، تا ipcheck.ing باز است خروجی عوض نمی‌شود تا تمام ورود از یک آدرس باشد («خروجی بعدی» همچنان آن را عوض می‌کند).
+          - بعد از ورود، امتیاز ممکن است چند ثانیه بعد از صفحه بیاید: بولدوزر تا صفحه باز است آن را می‌خواند و صفحه‌ی اصلی به محض آمدن امتیاز، «ipcheck.ing: N/100 (بررسی در HH:MM)» را برای خروجی فعلی نشان می‌دهد.
+          - اگر درخواستی از ورود ناموفق شود، صفحه نامش را نشان می‌دهد (مثلاً «apis.google.com (net::ERR_TIMED_OUT)»)؛ لطفاً از آن خط اسکرین‌شات بفرستید.
+          - دکمه‌ی دوم تازه: باز کردن ipcheck.ing در مرورگر خودتان (از راه VPN می‌رود مگر این‌که در حالت برنامه‌محور بیرون مانده باشد). امتیاز آن به صفحه‌ی اصلی برنمی‌گردد.
+          مثل قبل: WebRTC در صفحه خاموش است، هیچ راه مستقیمی بدون تونل نیست و تا خودتان باز نکنید چیزی به ipcheck.ing فرستاده نمی‌شود.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 9" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 10" --notes-file notes.md apks/*.apk
