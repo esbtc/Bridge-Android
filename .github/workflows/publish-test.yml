@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52442369984"
-      TAG: bulldozer-test-6
+      RUN_ID: "52510825425"
+      TAG: bulldozer-test-7
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
@@ -21,17 +21,20 @@ jobs:
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 6:
-          - New way: Geph. Bulldozer makes a free Geph account for you automatically (no e-mail or password), or you can enter your own Geph account code. A free account uses Geph's free exits; Auto picks the fastest allowed country. Geph is open source (MPL-2.0); Geph is a trademark of its owner; not endorsed.
-          - New way: public exits behind WARP. Bulldozer takes a public list of free configs (VLESS, VMess, Trojan, Shadowsocks), tests them only through WARP (or another way), never straight from your line, and uses the cleanest one. If an exit stalls, the next one takes over without reconnecting.
-          - IP cleanness score on Home: for whatever way you use, Home shows a score (0-100) for how clean the exit IP looks (not hosting or proxy), with its country, city and network.
-          Also: Browsec, WARP, AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free).
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 7:
+          - IP score now follows ipcheck.ing's method. The score on Home ("IP quality N/100, per ipcheck.ing's method") is worked out the way ipcheck.ing explains its IP Quality score: network type (data center, home line, mobile), anonymity (proxy, VPN, Tor; one source or several), abuse history, the network's (ASN's) neighbourhood and ASN-geo match. It is Bulldozer's own code, with no sign-in and not ipcheck.ing's own number, so it can differ by a few points (in tests: 39 where ipcheck.ing said 39, 72 where it said 74).
+          - It works for every way and config: WARP, Psiphon, Geph, Opera, VeePN, 1VPN, Browsec, Lantern, Tor, Proton, Firefox, your own Xray/AWG configs and the public exits, asked through the connection itself.
+          - Tap the score for its details: data center, proxy, VPN, Tor, residential line, mobile, residential proxy, abuse history, ASN-Geo match, and the sources that answered.
+          - Sources need no key: ip-api.com, proxycheck.io, IP2Location.io, StopForumSpam, DNS blocklists, RIPEstat, PeeringDB. Optional free keys (Settings > IP quality check): ipapi.is, IPQualityScore, Scamalytics, IP2Location.io.
+          - A score of 100 now needs a positive sign of a home or mobile line.
           Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          نسخه‌ی آزمایشی ۶:
-          - راه تازه: Geph. بولدوزر خودش یک حساب رایگان Geph برایتان می‌سازد (بدون ایمیل و رمز)، یا می‌توانید کد حساب Geph خودتان را وارد کنید. حساب رایگان از خروجی‌های رایگان Geph استفاده می‌کند؛ «خودکار» سریع‌ترین کشور مجاز را انتخاب می‌کند. Geph متن‌باز است (MPL-2.0)؛ Geph نشان تجاری صاحبش است و آن را تأیید نکرده.
-          - راه تازه: خروجی‌های عمومی پشت WARP. بولدوزر یک فهرست عمومی از کانفیگ‌های رایگان (VLESS، VMess، Trojan، Shadowsocks) را می‌گیرد، آن‌ها را فقط از داخل WARP (یا راهی دیگر) امتحان می‌کند، هرگز مستقیم از خط شما، و تمیزترین را به کار می‌برد. اگر خروجی‌ای گیر کند، بعدی بدون قطع اتصال جایش را می‌گیرد.
-          - امتیاز تمیزی IP در صفحه‌ی اصلی: برای هر راهی که استفاده می‌کنید، صفحه‌ی اصلی امتیازی (۰ تا ۱۰۰) نشان می‌دهد که IP خروجی چقدر تمیز است (نه سرور میزبانی یا پراکسی)، همراه با کشور، شهر و شبکه‌اش.
+          نسخه‌ی آزمایشی ۷:
+          - امتیاز آی‌پی حالا از روش ipcheck.ing پیروی می‌کند. امتیاز صفحه‌ی اصلی («کیفیت آی‌پی N از ۱۰۰، به روش ipcheck.ing») همان‌طور حساب می‌شود که ipcheck.ing امتیاز IP Quality خودش را توضیح می‌دهد: نوع شبکه (دیتاسنتر، اینترنت خانگی، موبایل)، ناشناس‌سازی (پراکسی، VPN، Tor؛ از یک منبع یا چند منبع)، سابقه‌ی سوءاستفاده، وضع شبکه‌ی ASN و هم‌خوانی ASN و کشور. این کد خود بولدوزر است، بی ورود به حساب، و عدد خود ipcheck.ing نیست؛ ممکن است چند امتیاز فرق کند (در آزمایش: ۳۹ جایی که ipcheck.ing گفت ۳۹، و ۷۲ جایی که گفت ۷۴).
+          - برای همه‌ی راه‌ها و کانفیگ‌ها کار می‌کند: WARP، سایفون، Geph، Opera، VeePN، 1VPN، Browsec، Lantern، Tor، Proton، Firefox، کانفیگ‌های Xray/AWG خودتان و خروجی‌های عمومی؛ از راه خود اتصال پرسیده می‌شود.
+          - روی امتیاز بزنید تا جزئیاتش را ببینید: دیتاسنتر، پراکسی، VPN، Tor، اینترنت خانگی، موبایل، پراکسی خانگی، سابقه‌ی سوءاستفاده، هم‌خوانی ASN و کشور، و منبع‌هایی که جواب دادند.
+          - منبع‌ها کلید نمی‌خواهند. کلیدهای رایگان اختیاری (تنظیمات > سنجش کیفیت آی‌پی): ipapi.is، IPQualityScore، Scamalytics، IP2Location.io.
+          - امتیاز ۱۰۰ حالا فقط با نشانه‌ی روشن اینترنت خانگی یا موبایل داده می‌شود.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 6" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 7" --notes-file notes.md apks/*.apk
