@@ -251,6 +251,34 @@ class Store(context: Context) {
             .putString("ipKey.ip2location", value.ip2location.trim())
             .apply()
 
+    /** The exits the user starred (see Favorite), newest first. */
+    @get:Synchronized @set:Synchronized
+    var favorites: List<Favorite>
+        get() = Favorites.fromText(prefs.getString("favorites", null))
+        set(value) = prefs.edit().putString("favorites", Favorites.toText(value)).apply()
+
+    /**
+     * A public exit's config the next pool connection must use, set when the user connects to a starred
+     * public exit; null lets the pool pick as usual. Kept across reconnects; picking the public exits again
+     * (or Next exit) clears it.
+     */
+    var poolPin: String?
+        get() = prefs.getString("poolPin", null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            // Written at once: the VPN service reads it as it connects.
+            prefs.edit().putString("poolPin", value).commit()
+        }
+
+    /** Kill switch: while the tunnel is down or being brought back, apps on the VPN get no network at all. Off by default. */
+    var killSwitch: Boolean
+        get() = prefs.getBoolean("killSwitch", false)
+        set(value) = prefs.edit().putBoolean("killSwitch", value).apply()
+
+    /** A short soft sound on connect and on disconnect. On by default. */
+    var sounds: Boolean
+        get() = prefs.getBoolean("sounds", true)
+        set(value) = prefs.edit().putBoolean("sounds", value).apply()
+
     /** The Dashboard's path shows the relay too and lets it be chosen. */
     var pro: Boolean
         get() = prefs.getBoolean("pro", false)

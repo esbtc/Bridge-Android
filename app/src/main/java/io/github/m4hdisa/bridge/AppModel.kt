@@ -207,6 +207,10 @@ class AppModel(context: Context) {
     /** While connecting: what Bridge is doing now. */
     var progress by mutableStateOf(VpnState.progress)
         private set
+
+    /** The kill switch holds traffic back now (VpnState.blocking). Before init, which reads it. */
+    var killBlocking by mutableStateOf(VpnState.blocking)
+        private set
     var traffic by mutableStateOf(Traffic())
         private set
 
@@ -497,6 +501,7 @@ class AppModel(context: Context) {
         progress = VpnState.progress
         progressArgs = VpnState.progressArgs
         trying = VpnState.trying
+        killBlocking = VpnState.blocking
         if (wasRunning && status == VpnState.Status.Running) return
         if (status == VpnState.Status.Starting && startingAt == null) {
             startingAt = System.currentTimeMillis()
@@ -762,6 +767,13 @@ class AppModel(context: Context) {
             connect(pendingPermission ?: noPrompt)
             return
         }
+        // With the kill switch on, the connection is made again in place, so nothing leaks while it changes.
+        if (store.killSwitch && status != VpnState.Status.Stopping) {
+            localError = null
+            currentTag = null
+            app.startService(Intent(app, BridgeVpnService::class.java).setAction(BridgeVpnService.ACTION_RESTART))
+            return
+        }
         pendingStart = true
         stop()
     }
@@ -944,6 +956,8 @@ class AppModel(context: Context) {
     fun parse(server: Server): Result<ParsedLink> = parsed.getOrPut(server.link) { runCatching { ShareLink.parse(server.link) } }
 
     fun select(id: String) {
+        // The public exits picked by hand: they pick their own exit again, not a starred one.
+        if (Ways.kindOf(id) == WayKind.Pool) unpinPool()
         val before = store.selected
         store.selected = id
         selected = id
@@ -1029,6 +1043,7 @@ class AppModel(context: Context) {
     /** Puts a free way in use; a connection that is up, or on its way, starts again with it. */
     fun pickWay(id: String) {
         if (id == selected) return
+        if (Ways.kindOf(id) == WayKind.Pool) unpinPool()
         if (status == VpnState.Status.Stopped) return select(id)
         store.selected = id
         selected = id
@@ -1040,6 +1055,7 @@ class AppModel(context: Context) {
         if (kind == WayKind.Warp) return changeWarpLocation(location)
         if (kind == WayKind.Firefox) return changeFoxLocation(location)
         if (location == placeOf(kind)) return
+        if (kind == WayKind.Pool) unpinPool()
         store.setPlace(kind, location)
         wayPlaces = wayPlaces + (kind to location)
         wayChanged(kind)
@@ -1054,6 +1070,7 @@ class AppModel(context: Context) {
 
     fun changeChain(hops: List<Hop>) {
         if (hops == chain) return
+        unpinPool()
         store.chain = hops
         chain = hops
         wayChanged(null)
@@ -1209,6 +1226,187 @@ class AppModel(context: Context) {
                 checkNow()
             }
         }
+    }
+
+    // ---------- favorites ----------
+
+    /** The exits the user starred, newest first (see Favorite). */
+    var favorites by mutableStateOf(store.favorites)
+        private set
+
+    private fun unpinPool() {
+        if (store.poolPin != null) store.poolPin = null
+    }
+
+    /** The relay a running way really went through (the hop before the last), as Relay text; null when none shows. */
+    private fun relayInUse(hops: List<Hop>): String? = hops.dropLast(1).lastOrNull()?.let { Relay(it.kind, location = it.location).text() }
+
+    private fun countryLabel(code: String?): String? = code?.takeIf { it.length == 2 }?.let { java.util.Locale("", it).getDisplayCountry(java.util.Locale.getDefault()).ifEmpty { it } }
+
+    /**
+     * What the star on Home would keep now: the public exit's own config, the user's config in use, or the way
+     * with its settings. Null when not connected, or nothing can be kept (Auto with nothing known yet).
+     */
+    fun favoriteNow(): Favorite? {
+        if (!running) return null
+        val session = VpnState.session ?: return null
+        val report = ipReport?.takeIf { it.ip == health.ip || ipReportFor == health.ip }
+        val ip = health.ip ?: report?.ip
+        val country = health.country ?: report?.country
+        val now = System.currentTimeMillis()
+        val id = java.util.UUID.randomUUID().toString()
+        fun named(first: String) = listOfNotNull(first, countryLabel(country)).joinToString(" · ")
+        if (throughPool) {
+            val link = ExitPool.exitLink ?: return null
+            val pool = ExitPool.exit
+            val exitCountry = pool?.country ?: country
+            return Favorite(
+                id, listOfNotNull(app.getString(R.string.fav_pool_name), countryLabel(exitCountry)).joinToString(" · "), Favorite.Kind.Pool, Ways.idOf(WayKind.Pool), link,
+                relay = relayInUse(session.hops) ?: store.relayOf(WayKind.Pool).text(),
+                ip = pool?.ip ?: ip, country = exitCountry, score = report?.score ?: pool?.score, savedAt = now,
+            )
+        }
+        if (!Ways.isWay(selected)) {
+            val server = activeServer() ?: return null
+            return Favorite(id, server.name, Favorite.Kind.Config, server.id, server.link, relay = store.serverRelays[server.id], ip = ip, country = country, score = report?.score, savedAt = now)
+        }
+        val hops = session.hops
+        return when {
+            selected == Ways.CHAIN -> Favorite(id, named(chain.joinToString(" › ") { it.kind.label }), Favorite.Kind.Way, Ways.CHAIN, chain = Hop.text(chain), ip = ip, country = country, score = report?.score, savedAt = now)
+            selected == Ways.AUTO_FREE -> {
+                val hop = hops.lastOrNull() ?: return null
+                Favorite(id, named(hop.kind.label), Favorite.Kind.Way, Ways.idOf(hop.kind), place = hop.location, relay = relayInUse(hops), ip = ip, country = country, score = report?.score, savedAt = now)
+            }
+            else -> {
+                val kind = Ways.kindOf(selected) ?: return null
+                Favorite(id, named(kind.label), Favorite.Kind.Way, selected, place = placeOf(kind), relay = relays[kind]?.text(), ip = ip, country = country, score = report?.score, savedAt = now)
+            }
+        }
+    }
+
+    /** Whether what is in use now is already starred. */
+    fun isFavorite(fav: Favorite?): Boolean = Favorites.has(favorites, fav)
+
+    /** The star on Home: keeps what is in use now, or takes it off the list when it is already there. */
+    fun toggleFavorite() {
+        val fav = favoriteNow() ?: return
+        if (Favorites.has(favorites, fav)) {
+            favorites = favorites.filter { it.key != fav.key }
+            store.favorites = favorites
+            say(R.string.fav_removed)
+        } else {
+            favorites = Favorites.add(favorites, fav)
+            store.favorites = favorites
+            say(R.string.fav_saved)
+        }
+    }
+
+    fun renameFavorite(id: String, name: String) {
+        favorites = Favorites.rename(favorites, id, name)
+        store.favorites = favorites
+    }
+
+    fun deleteFavorite(id: String) {
+        favorites = Favorites.remove(favorites, id)
+        store.favorites = favorites
+    }
+
+    /**
+     * Connects straight to a starred exit: the public exit's very config (Store.poolPin), the user's config (put
+     * back in the list if it was removed), or the way with the settings it had. A connection that is up, or on
+     * its way, makes way for it.
+     */
+    fun connectFavorite(fav: Favorite, askPermission: (Intent) -> Unit) {
+        val target: String
+        when (fav.kind) {
+            Favorite.Kind.Pool -> {
+                val link = fav.link ?: return
+                store.poolPin = link
+                fav.relay?.let { text ->
+                    val relay = Relay.of(text)
+                    store.setRelay(WayKind.Pool, relay)
+                    relays = relays + (WayKind.Pool to relay)
+                }
+                target = Ways.idOf(WayKind.Pool)
+            }
+            Favorite.Kind.Config -> {
+                val link = fav.link ?: return
+                if (store.servers.none { it.link == link }) {
+                    store.addLinks(listOf(link))
+                    store.servers.firstOrNull { it.link == link }?.let { s -> if (fav.name.isNotBlank()) store.update(s.id) { it.copy(name = fav.name) } }
+                }
+                val server = store.servers.firstOrNull { it.link == link } ?: return
+                fav.relay?.let { text ->
+                    store.serverRelays = store.serverRelays + (server.id to text)
+                    serverRelays = store.serverRelays
+                }
+                reload()
+                target = server.id
+            }
+            Favorite.Kind.Way -> {
+                if (fav.way == Ways.CHAIN) {
+                    Hop.list(fav.chain).takeIf { it.size == 2 }?.let {
+                        store.chain = it
+                        chain = it
+                    }
+                    unpinPool()
+                } else {
+                    val kind = Ways.kindOf(fav.way) ?: return
+                    when (kind) {
+                        WayKind.Warp -> {
+                            store.warpLocation = fav.place
+                            warpLocation = store.warpLocation
+                        }
+                        WayKind.Firefox -> {
+                            store.foxLocation = fav.place
+                            foxLocation = fav.place
+                        }
+                        else -> {
+                            store.setPlace(kind, fav.place)
+                            wayPlaces = wayPlaces + (kind to fav.place)
+                        }
+                    }
+                    fav.relay?.let { text ->
+                        val relay = Relay.of(text)
+                        store.setRelay(kind, relay)
+                        relays = relays + (kind to relay)
+                    }
+                    if (kind == WayKind.Pool) unpinPool()
+                }
+                target = fav.way
+            }
+        }
+        store.selected = target
+        selected = target
+        if (status == VpnState.Status.Stopped) connect(askPermission) else reconnect()
+    }
+
+    // ---------- kill switch and sounds ----------
+
+    var killSwitch by mutableStateOf(store.killSwitch)
+        private set
+    var sounds by mutableStateOf(store.sounds)
+        private set
+
+    fun changeKillSwitch(on: Boolean) {
+        store.killSwitch = on
+        killSwitch = on
+        // Turned off while it holds traffic back: the attempt ends and the network is let go.
+        if (!on && VpnState.blocking && status != VpnState.Status.Running) {
+            stop()
+            say(R.string.kill_off_released)
+        }
+    }
+
+    fun changeSounds(on: Boolean) {
+        store.sounds = on
+        sounds = on
+    }
+
+    /** Android's own VPN settings, where Always-on VPN and Block connections without VPN are. */
+    fun openVpnSettings(context: Context) {
+        val pages = listOf(Intent(android.provider.Settings.ACTION_VPN_SETTINGS), Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS), Intent(android.provider.Settings.ACTION_SETTINGS))
+        if (pages.none { page -> runCatching { context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) say(R.string.vpn_settings_missing)
     }
 
     // ---------- Proton VPN ----------

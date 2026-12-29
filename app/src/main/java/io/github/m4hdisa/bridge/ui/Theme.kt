@@ -48,6 +48,17 @@ object Bridge {
 
     /** The connect key's light when connected. */
     val lightOn = Color(0xFF3CE074)
+
+    /**
+     * Bulldozer: connected is green, not blue. `connected` for the light at the top of Home and the key's glow;
+     * the key's disc runs from `connectedTop` through `connectedFill` (white on it: 4.3:1) to `connectedDeep`;
+     * `connectedLine` for thin lines and rings on the dark page.
+     */
+    val connected = Color(0xFF2E9E5B)
+    val connectedTop = Color(0xFF36A866)
+    val connectedFill = Color(0xFF278A4F)
+    val connectedDeep = Color(0xFF1B6A3B)
+    val connectedLine = Color(0xFF5FD18E)
 }
 
 private val Geist = FontFamily(

@@ -153,6 +153,10 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
 
     @Volatile
     private var current: Ready? = null
+
+    /** On a starred exit (Store.poolPin): no other exits are tested or switched to unless the user asks. */
+    @Volatile
+    private var pinned = false
     private val stopped = AtomicBoolean(false)
     private val refilling = AtomicBoolean(false)
     private var queue: ArrayDeque<PoolList.Candidate> = ArrayDeque()
@@ -172,16 +176,32 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         entry = through
         dir.mkdirs()
         loadSeen()
-        o.progress(R.string.progress_pool_list, "")
-        val list = list(through)
-        if (list.isEmpty()) throw IOException("the public exit list didn't come and none was kept")
-        queue = ArrayDeque(PoolList.order(list, this.country, seen, java.util.Random()))
-        note("Public exits: ${list.size} configs in the list, testing them in random order through local SOCKS $through${if (this.country.isNotEmpty()) ", for an exit in ${this.country}" else ""}")
-        val until = System.currentTimeMillis() + OPEN_MS
+        // A starred exit (Favorite): exactly that config, never a new pick from the list.
+        val pin = Store(context).poolPin?.let { link -> runCatching { PoolList.parse(link) { OwnRelay.outbound(it) }.firstOrNull() }.getOrNull() }
+        pinned = pin != null
         var tested = 0
-        while (ready.isEmpty() && !o.cancelled() && queue.isNotEmpty() && System.currentTimeMillis() < until) {
-            o.progress(R.string.progress_pool_test, "$tested")
-            tested += testBatch()
+        if (pin != null) {
+            this.country = ""
+            queue = ArrayDeque(listOf(pin))
+            note("Public exits: connecting to the starred exit ${pin.key.substringAfterLast(':').let { "(port $it)" }} through local SOCKS $through")
+            // Twice: a public server may miss one request.
+            for (round in 1..PIN_TRIES) {
+                if (ready.isNotEmpty() || o.cancelled()) break
+                o.progress(R.string.progress_pool_pinned, "$round")
+                if (queue.isEmpty()) queue = ArrayDeque(listOf(pin))
+                tested += testBatch()
+            }
+        } else {
+            o.progress(R.string.progress_pool_list, "")
+            val list = list(through)
+            if (list.isEmpty()) throw IOException("the public exit list didn't come and none was kept")
+            queue = ArrayDeque(PoolList.order(list, this.country, seen, java.util.Random()))
+            note("Public exits: ${list.size} configs in the list, testing them in random order through local SOCKS $through${if (this.country.isNotEmpty()) ", for an exit in ${this.country}" else ""}")
+            val until = System.currentTimeMillis() + OPEN_MS
+            while (ready.isEmpty() && !o.cancelled() && queue.isNotEmpty() && System.currentTimeMillis() < until) {
+                o.progress(R.string.progress_pool_test, "$tested")
+                tested += testBatch()
+            }
         }
         if (o.cancelled()) {
             stop()
@@ -189,6 +209,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         }
         val first = takeNext() ?: run {
             stop()
+            if (pin != null) throw IOException("the starred public exit didn't answer through the way in (it may be down now); pick Public exits again for a new one, or try the star later")
             throw IOException("none of the $tested public exits tested answered${if (this.country.isNotEmpty()) " from ${this.country}" else ""}")
         }
         current = first
@@ -204,7 +225,10 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
 
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
-        if (active === this) active = null
+        if (active === this) {
+            active = null
+            exitLink = null
+        }
         runCatching { front?.close() }
         current = null
         ready.clear()
@@ -214,9 +238,29 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         saveSeen()
     }
 
+    /**
+     * The user asked for the next exit while on a starred one: the pin is let go (also for later connects),
+     * the list is loaded, and the pool goes on as usual.
+     */
+    private fun unpin() {
+        if (!pinned) return
+        pinned = false
+        Store(context).poolPin = null
+        note("Public exits: leaving the starred exit for the list's exits")
+        val list = list(entry)
+        if (list.isNotEmpty()) synchronized(this) { queue = ArrayDeque(PoolList.order(list, country, seen, java.util.Random())) }
+    }
+
     /** Leaves the exit in use for the next ready one (the cleanest first); `why` goes in the log. */
-    fun next(why: String) {
+    fun next(why: String, asked: Boolean = false) {
         if (stopped.get()) return
+        if (asked) unpin()
+        // A starred exit that stalls stays: there is no other the user chose. Bulldozer's own check brings
+        // the whole connection back if it stays silent, again with the same config.
+        if (pinned) {
+            note("Public exits: $why; it is the starred exit, so it is kept")
+            return
+        }
         val old = current
         val fresh = takeNext()
         if (fresh == null) {
@@ -241,6 +285,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
 
     private fun say(r: Ready) {
         val rep = r.report
+        exitLink = r.candidate.link
         note("Public exits: using ${rep.ip} (${rep.country ?: "?"}${rep.city?.let { ", $it" } ?: ""}; ${rep.org ?: "?"}; score ${rep.score ?: "?"}${if (rep.hosting == true) ", hosting" else ""}${if (rep.proxy == true) ", proxy" else ""}), ${ready.size} more ready")
         exit = rep
         changed?.invoke()
@@ -333,7 +378,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
     }
 
     private fun refillLater() {
-        if (ready.size >= SPARES || stopped.get() || !refilling.compareAndSet(false, true)) return
+        if (pinned || ready.size >= SPARES || stopped.get() || !refilling.compareAndSet(false, true)) return
         Thread({
             try {
                 refillNow()
@@ -344,6 +389,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
     }
 
     private fun refillNow() {
+        if (pinned) return
         var rounds = 0
         while (ready.size < SPARES && !stopped.get() && queue.isNotEmpty() && rounds++ < 6) testBatch()
         if (queue.isEmpty() && !stopped.get()) {
@@ -450,6 +496,14 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         var exit: IpCheck.Report? = null
             private set
 
+        /** The config of the exit in use, for the star on Home (Favorite); stays on the phone. */
+        @Volatile
+        var exitLink: String? = null
+            private set
+
+        /** Whether the pool in use is on a starred exit. */
+        val onPinned: Boolean get() = active?.pinned == true
+
         /** Called when the exit changes, so the screen can show it. */
         @Volatile
         var changed: (() -> Unit)? = null
@@ -457,7 +511,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         /** "Next exit": the pool in use moves to its next ready exit. Takes a while when none is ready; call off the main thread. */
         fun nextExit(): Boolean {
             val p = active ?: return false
-            p.next("asked for the next exit")
+            p.next("asked for the next exit", asked = true)
             return true
         }
 
@@ -470,6 +524,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         /** Where the list's configs said they were on 2026-12-29, shown until a list has come. */
         val COUNTRIES = listOf("DE", "NL", "US", "GB", "FR", "FI", "SE", "TR", "AE", "CA")
 
+        private const val PIN_TRIES = 2
         private const val BATCH = 24
         private const val SPARES = 4
         private const val TEST_MS = 12_000

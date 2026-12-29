@@ -75,11 +75,12 @@ import java.util.Locale
  * its own, opened from that last box.
  */
 @Composable
-fun HomeScreen(model: AppModel, onConnect: () -> Unit, onOpenServers: () -> Unit, onAdd: () -> Unit) {
+fun HomeScreen(model: AppModel, onConnect: () -> Unit, onOpenServers: () -> Unit, onAdd: () -> Unit, onFavorite: (io.github.m4hdisa.bridge.Favorite) -> Unit = {}) {
     val status = model.status
     // The free ways need no config of the user's own.
     val canConnect = model.waySelected || model.servers.isNotEmpty()
     var pick by remember { androidx.compose.runtime.mutableStateOf<WayPick?>(null) }
+    var favoritesOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val keyState = when (status) {
         VpnState.Status.Running -> KeyState.On
         VpnState.Status.Stopped -> KeyState.Off
@@ -90,6 +91,8 @@ fun HomeScreen(model: AppModel, onConnect: () -> Unit, onOpenServers: () -> Unit
         val mapHeight = (maxHeight - 48.dp - 170.dp - 118.dp - (if (model.waySelected) 128.dp else 72.dp) - 34.dp).coerceIn(0.dp, 128.dp).let { if (it < 48.dp) 0.dp else it }
         Column(Modifier.fillMaxSize()) {
             AppHeader(stringResource(R.string.app_name), { LogoTile() }) {
+                // The starred exits, to connect straight to one.
+                HeaderAction(Icons.Star, stringResource(R.string.favorites), { favoritesOpen = true })
                 HeaderAction(Icons.Plus, stringResource(R.string.add_servers), onAdd)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -125,9 +128,15 @@ fun HomeScreen(model: AppModel, onConnect: () -> Unit, onOpenServers: () -> Unit
         }
     }
     WaySheet(model, pick) { pick = it }
+    if (favoritesOpen) {
+        FavoritesSheet(model, onConnect = { fav ->
+            favoritesOpen = false
+            onFavorite(fav)
+        }) { favoritesOpen = false }
+    }
 }
 
-/** When connected, a blue light comes down from the top of the screen and fades out towards the middle. It stands still once it is there: moving it kept the phone drawing all the time. As on Windows. */
+/** When connected, a green light comes down from the top of the screen and fades out towards the middle. It stands still once it is there: moving it kept the phone drawing all the time. As on Windows. */
 @Composable
 fun ConnectedLight(on: Boolean, modifier: Modifier = Modifier) {
     val alpha by animateFloatAsState(if (on) 1f else 0f, tween(700), label = "light")
@@ -147,8 +156,9 @@ fun ConnectedLight(on: Boolean, modifier: Modifier = Modifier) {
         val h = size.height
         val first = Offset(w * 0.24f, h * 0.04f)
         val second = Offset(w * 0.78f, -h * 0.02f)
-        drawRect(Brush.radialGradient(listOf(Bridge.primary.copy(alpha = 0.95f), Color.Transparent), first, w * 1.05f))
-        drawRect(Brush.radialGradient(listOf(Bridge.brand.copy(alpha = 0.6f), Color.Transparent), second, w * 0.8f))
+        // Bulldozer: green while connected.
+        drawRect(Brush.radialGradient(listOf(Bridge.connected.copy(alpha = 0.9f), Color.Transparent), first, w * 1.05f))
+        drawRect(Brush.radialGradient(listOf(Bridge.connectedLine.copy(alpha = 0.45f), Color.Transparent), second, w * 0.8f))
         drawRect(Brush.verticalGradient(0f to Color.Black, 0.25f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
     }
 }
@@ -220,9 +230,11 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
                     TitleAndLine(stringResource(R.string.status_off), stringResource(if (canConnect) R.string.status_off_hint else R.string.status_off_empty), Modifier.weight(1f))
                 }
                 status != VpnState.Status.Running -> {
-                    Lead { Icon(Icons.LoaderCircle, null, Modifier.size(20.dp), tint = Bridge.brand) }
+                    // The kill switch holds traffic back while the tunnel comes back.
+                    val blocking = model.killBlocking && status == VpnState.Status.Starting
+                    Lead { Icon(if (blocking) Icons.ShieldAlert else Icons.LoaderCircle, null, Modifier.size(20.dp), tint = if (blocking) Bridge.warning else Bridge.brand) }
                     TitleAndLine(
-                        stringResource(if (status == VpnState.Status.Starting) R.string.status_starting else R.string.status_stopping),
+                        stringResource(if (blocking) R.string.kill_blocking else if (status == VpnState.Status.Starting) R.string.status_starting else R.string.status_stopping),
                         stringResource(model.progress ?: R.string.status_starting_hint, *model.progressArgs.toTypedArray()),
                         Modifier.weight(1f),
                         lines = 2,
@@ -242,10 +254,27 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
         }
         // How clean the exit's address looks (IpCheck), and "Next exit" through the public exits.
         val report = model.ipReport?.takeIf { running && health.state != Health.State.Failed && (it.ip == health.ip || model.ipReportFor == health.ip) }
-        if (report != null || model.throughPool) {
+        // The star: keeps the exit in use (see Favorite); read again as the exit changes.
+        val fav = if (running && health.ip != null) model.favoriteNow() else null
+        if (report != null || model.throughPool || fav != null) {
             Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (report != null) CleanLine(report)
-                if (model.throughPool) OutlineButton(stringResource(R.string.pool_next), { model.poolNext() }, Modifier.fillMaxWidth(), height = 34.dp)
+                if (model.throughPool || fav != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (fav != null) {
+                            val saved = model.isFavorite(fav)
+                            OutlineButton(
+                                stringResource(if (saved) R.string.fav_is_saved else R.string.fav_save),
+                                { model.toggleFavorite() },
+                                Modifier.weight(1f),
+                                icon = if (saved) Icons.StarFill else Icons.Star,
+                                height = 34.dp,
+                            )
+                        }
+                        if (model.throughPool) OutlineButton(stringResource(R.string.pool_next), { model.poolNext() }, Modifier.weight(1f), height = 34.dp)
+                    }
+                    if (model.throughPool && io.github.m4hdisa.bridge.ExitPool.onPinned) Text(stringResource(R.string.fav_pinned_now), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                }
             }
         }
         HorizontalDivider(color = Bridge.border)

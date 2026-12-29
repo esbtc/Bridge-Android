@@ -361,8 +361,8 @@ enum class KeyState { Off, Busy, On }
 /**
  * The connect button in the Windows app's Classic style, sized for a phone: a bezel ring with a
  * small gap, and the button, a disc lit from above. Connecting: a thin arc runs around the
- * bezel. On: the disc turns the logo blue with a soft light slowly turning inside it, and a
- * still blue light behind it all.
+ * bezel. On: the disc turns green (Bulldozer) with a soft light inside it, and a
+ * still green light behind it all.
  */
 @Composable
 fun ConnectKey(
@@ -385,13 +385,14 @@ fun ConnectKey(
     val lit by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(500), label = "lit")
     val glow by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(700), label = "glow")
     // Only while connecting does anything turn: an endless animation keeps the phone drawing all the time.
-    val deep = Color(0xFF0230B0)
+    // Bulldozer: on is green.
+    val deep = Bridge.connectedDeep
     Box(
         modifier
             .size(side)
             .drawBehind {
                 // The still blue light behind it, on only; it fades to nothing well inside the box.
-                if (glow > 0f) drawCircle(Brush.radialGradient(listOf(Bridge.primary.copy(alpha = 0.3f * glow), Color.Transparent), radius = size.minDimension / 2), radius = size.minDimension / 2)
+                if (glow > 0f) drawCircle(Brush.radialGradient(listOf(Bridge.connected.copy(alpha = 0.3f * glow), Color.Transparent), radius = size.minDimension / 2), radius = size.minDimension / 2)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -400,8 +401,8 @@ fun ConnectKey(
             Modifier
                 .size(200.dp * k)
                 .clip(CircleShape)
-                .background(if (on) Bridge.primary.copy(alpha = 0.10f) else Color(0x99141414))
-                .border(1.dp, if (on) Bridge.brand.copy(alpha = 0.3f) else Color(0x12FFFFFF), CircleShape),
+                .background(if (on) Bridge.connected.copy(alpha = 0.10f) else Color(0x99141414))
+                .border(1.dp, if (on) Bridge.connectedLine.copy(alpha = 0.3f) else Color(0x12FFFFFF), CircleShape),
         )
         if (busy) {
             val arc by rememberInfiniteTransition(label = "key").animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "arc")
@@ -422,22 +423,22 @@ fun ConnectKey(
             Modifier
                 .size(164.dp * k)
                 .scale(if (pressed) 0.97f else 1f)
-                .shadow(if (on) 18.dp else 10.dp, CircleShape, ambientColor = if (on) Bridge.primary else Color.Black, spotColor = if (on) Bridge.primary else Color.Black)
+                .shadow(if (on) 18.dp else 10.dp, CircleShape, ambientColor = if (on) Bridge.connected else Color.Black, spotColor = if (on) Bridge.connected else Color.Black)
                 .clip(CircleShape)
                 .drawBehind {
                     // The disc, lit from above: dark when off, the logo blue when on.
                     drawRect(Brush.verticalGradient(listOf(Color(0xFF2B2B2B), Color(0xFF1A1A1A))))
                     if (lit > 0f) {
-                        drawRect(Brush.verticalGradient(0f to Color(0xFF3D6BF5), 0.45f to Bridge.primary, 1f to deep), alpha = lit)
+                        drawRect(Brush.verticalGradient(0f to Bridge.connectedTop, 0.45f to Bridge.connectedFill, 1f to deep), alpha = lit)
                         // A soft light inside it.
                         rotate(40f) {
                             drawCircle(
                                 Brush.sweepGradient(
                                     0f to Color.Transparent,
-                                    0.19f to Color(0x80A9CCFF),
+                                    0.19f to Color(0x80B9F3D2),
                                     0.42f to Color.Transparent,
                                     0.58f to Color.Transparent,
-                                    0.78f to Color(0x8C5B3CE6),
+                                    0.78f to Color(0x8C1E8C72),
                                     1f to Color.Transparent,
                                 ),
                                 radius = size.minDimension * 0.75f,

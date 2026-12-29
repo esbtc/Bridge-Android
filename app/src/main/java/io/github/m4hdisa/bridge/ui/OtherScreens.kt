@@ -348,6 +348,15 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 HorizontalDivider(color = Bridge.border)
                 LinkRow(Icons.Smartphone, stringResource(R.string.apps_on_vpn), if (model.perApp) stringResource(R.string.apps_count, model.chosenApps.size) else stringResource(R.string.apps_every), onClick = onOpenApps)
             }
+            SetGroup(stringResource(R.string.protection_group)) {
+                val phone = androidx.compose.ui.platform.LocalContext.current
+                ToggleRow(Icons.ShieldAlert, stringResource(R.string.kill_switch), stringResource(R.string.kill_switch_hint), model.killSwitch, { model.changeKillSwitch(it) })
+                HorizontalDivider(color = Bridge.border)
+                // Android's own Always-on VPN: what an app can't turn on by itself.
+                LinkRow(Icons.ShieldCheck, stringResource(R.string.vpn_settings), stringResource(R.string.vpn_settings_hint)) { model.openVpnSettings(phone) }
+                HorizontalDivider(color = Bridge.border)
+                ToggleRow(Icons.Volume2, stringResource(R.string.sounds), stringResource(R.string.sounds_hint), model.sounds, { model.changeSounds(it) })
+            }
             SetGroup(stringResource(R.string.connection)) {
                 val phone = androidx.compose.ui.platform.LocalContext.current
                 LinkRow(

@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         savedInstanceState?.getString(PAGE)?.let { saved -> Screen.entries.firstOrNull { it.name == saved }?.let { page = it } }
         setContent {
             BridgeTheme {
-                BridgeApp(model, page, { page = it }, onConnect = { model.toggle { vpnPermission.launch(it) } }, onScan = { startScan() })
+                BridgeApp(model, page, { page = it }, onConnect = { model.toggle { vpnPermission.launch(it) } }, onScan = { startScan() }, onFavorite = { fav -> model.connectFavorite(fav) { vpnPermission.launch(it) } })
             }
         }
         model.loadApps()
@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, onConnect: () -> Unit, onScan: () -> Unit) {
+private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, onConnect: () -> Unit, onScan: () -> Unit, onFavorite: (Favorite) -> Unit = {}) {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var addSheet by remember { mutableStateOf(false) }
@@ -258,7 +258,7 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
                 // Each page lays itself out: the dashboard fits the screen, the others scroll what they need to.
                 when (page) {
                     // The server box opens the page of what is chosen: Free for a free way, Servers for a config.
-                    Screen.Home -> HomeScreen(model, onConnect = onConnect, onOpenServers = { onPage(if (model.waySelected) Screen.Free else Screen.Servers) }, onAdd = { addSheet = true })
+                    Screen.Home -> HomeScreen(model, onConnect = onConnect, onOpenServers = { onPage(if (model.waySelected) Screen.Free else Screen.Servers) }, onAdd = { addSheet = true }, onFavorite = onFavorite)
                     Screen.Free -> FreePage(model, onPublic = { publicDialog = true }, onPicked = { onPage(Screen.Home) })
                     Screen.Servers -> ServersPage(model, onAdd = { addSheet = true }, onPublic = { publicDialog = true }, onPicked = { onPage(Screen.Home) })
                     Screen.Apps -> AppsPage(model, appFilter, { appFilter = it }, onBack = { onPage(Screen.Settings) })

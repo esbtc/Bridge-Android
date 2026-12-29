@@ -23,6 +23,8 @@ class App : Application() {
                 it.appMarketingVersion = BuildConfig.VERSION_NAME
             },
         )
+        // Connect and disconnect sounds, for connections made from the app, the tile or Android itself.
+        ConnectionSounds.start(this)
     }
 
     companion object {

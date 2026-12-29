@@ -606,4 +606,37 @@
     <string name="background_later">بعداً</string>
     <string name="background_allow">اجازه می‌دهم</string>
     <string name="usually_about">معمولاً حدود %1$d ثانیه</string>
+    <!-- Bulldozer test 8: favorites, kill switch, sounds. -->
+    <string name="progress_pool_pinned">در حال وصل شدن به خروجی عمومی ستاره‌دارِ شما (تلاش %1$s)</string>
+    <string name="kill_switch">کلید قطع اضطراری (Kill switch)</string>
+    <string name="kill_switch_hint">وقتی تونل قطع است، دوباره وصل می‌شود یا خروجی عوض می‌شود، برنامه‌های روی VPN اصلاً اینترنت ندارند و به اینترنت خودِ شما برنمی‌گردند. فقط «قطع اتصال» آن را آزاد می‌کند. درخواست‌های خود بولدوزر و برنامه‌هایی که بیرون از VPN گذاشته‌اید مثل قبل کار می‌کنند.</string>
+    <string name="kill_blocking">کلید قطع اضطراری: ترافیک مسدود است</string>
+    <string name="kill_blocking_line">برنامه‌های روی VPN تا وقتی بولدوزر دوباره وصل شود اینترنت ندارند. برای آزاد کردن، «قطع اتصال» را بزنید.</string>
+    <string name="kill_retrying">وصل نشد: %1$s. %2$s ثانیه‌ی دیگر دوباره امتحان می‌شود؛ تا آن موقع ترافیک مسدود می‌ماند. برای آزاد کردن «لغو» را بزنید.</string>
+    <string name="kill_off_released">کلید قطع اضطراری خاموش شد: اتصالِ مسدود آزاد شد</string>
+    <string name="kill_on_badge">قطع اضطراری روشن</string>
+    <string name="vpn_settings">تنظیمات VPN اندروید</string>
+    <string name="vpn_settings_hint">برای محافظت حتی وقتی بولدوزر بسته است یا دوباره راه می‌افتد: آن‌جا روی چرخ‌دنده‌ی کنار بولدوزر بزنید و «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید. هیچ برنامه‌ای نمی‌تواند خودش این‌ها را روشن کند.</string>
+    <string name="vpn_settings_missing">این گوشی صفحه‌ای برای تنظیمات VPN ندارد</string>
+    <string name="sounds">صدای اتصال</string>
+    <string name="sounds_hint">یک صدای کوتاه و آرام هنگام وصل شدن و یکی دیگر هنگام قطع شدن. وقتی گوشی بی‌صدا، لرزشی یا روی «مزاحم نشوید» است، صدایی پخش نمی‌شود.</string>
+    <string name="favorites">علاقه‌مندی‌ها</string>
+    <string name="favorites_empty">هنوز علاقه‌مندی ندارید. وقتی خروجی‌ای خوب کار می‌کند، در حالت وصل روی ستاره‌ی صفحه‌ی اصلی بزنید.</string>
+    <string name="fav_save">ذخیره در علاقه‌مندی‌ها</string>
+    <string name="fav_is_saved">در علاقه‌مندی‌ها هست</string>
+    <string name="fav_saved">در علاقه‌مندی‌ها ذخیره شد</string>
+    <string name="fav_removed">از علاقه‌مندی‌ها برداشته شد</string>
+    <string name="fav_pool_name">خروجی عمومی</string>
+    <string name="fav_connect">اتصال</string>
+    <string name="fav_rename">تغییر نام</string>
+    <string name="fav_delete">حذف</string>
+    <string name="fav_name">نام</string>
+    <string name="fav_name_save">ذخیره</string>
+    <string name="fav_kind_pool">خروجی عمومی: دقیقاً همین کانفیگ</string>
+    <string name="fav_kind_config">کانفیگ خودتان</string>
+    <string name="fav_kind_way">راه و تنظیماتش: آدرس خروجی ممکن است فرق کند</string>
+    <string name="fav_way_hint">WARP، سایفون، Tor، Geph، Browsec و دیگر راه‌های رایگان سرورشان را خودشان انتخاب می‌کنند، برای همین برای آن‌ها خودِ راه و تنظیماتش نگه داشته می‌شود، نه خودِ خروجی.</string>
+    <string name="fav_details">آی‌پی %1$s · کیفیت %2$s · %3$s</string>
+    <string name="fav_pinned_now">روی خروجی ستاره‌دار شما هستید. «خروجی بعدی» آن را رها می‌کند.</string>
+    <string name="protection_group">محافظت و صدا</string>
 </resources>

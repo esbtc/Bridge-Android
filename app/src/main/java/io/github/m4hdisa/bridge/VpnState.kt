@@ -55,6 +55,22 @@ object VpnState {
         }
     }
 
+    /**
+     * The kill switch is holding traffic back: the tunnel is down or being brought back, and apps on the VPN
+     * get no network until it is up again or the user disconnects (see KillSwitch).
+     */
+    @Volatile
+    var blocking = false
+        private set
+
+    fun blocking(on: Boolean) {
+        main.post {
+            if (blocking == on) return@post
+            blocking = on
+            listeners.toList().forEach { it() }
+        }
+    }
+
     fun addListener(listener: () -> Unit) {
         listeners += listener
     }

@@ -611,4 +611,37 @@
     <string name="background_later">Later</string>
     <string name="background_allow">Allow</string>
     <string name="usually_about">usually about %1$d s</string>
+    <!-- Bulldozer test 8: favorites, kill switch, sounds. -->
+    <string name="progress_pool_pinned">Connecting to your starred public exit (try %1$s)</string>
+    <string name="kill_switch">Kill switch</string>
+    <string name="kill_switch_hint">While the tunnel is down, reconnecting or switching exits, apps on the VPN get no internet at all instead of falling back to your own line. Only Disconnect lets go. Bulldozer\'s own requests and apps left out of the VPN work as before.</string>
+    <string name="kill_blocking">Kill switch: blocking traffic</string>
+    <string name="kill_blocking_line">Apps on the VPN have no internet until Bulldozer reconnects. Tap Disconnect to let go.</string>
+    <string name="kill_retrying">Didn\'t connect: %1$s. Trying again in %2$s s; traffic stays blocked meanwhile. Tap Cancel to let go.</string>
+    <string name="kill_off_released">Kill switch is off: the blocked connection was let go</string>
+    <string name="kill_on_badge">Kill switch on</string>
+    <string name="vpn_settings">Android\'s VPN settings</string>
+    <string name="vpn_settings_hint">For protection also while Bulldozer is closed or restarting: tap the gear next to Bulldozer there and turn on Always-on VPN and Block connections without VPN. An app can\'t turn these on by itself.</string>
+    <string name="vpn_settings_missing">This phone has no VPN settings page to open</string>
+    <string name="sounds">Connection sounds</string>
+    <string name="sounds_hint">A short soft sound on connect and another on disconnect. Quiet when the phone is on silent, vibrate or Do Not Disturb.</string>
+    <string name="favorites">Favorites</string>
+    <string name="favorites_empty">No favorites yet. When an exit works well, tap the star on Home while connected.</string>
+    <string name="fav_save">Save as favorite</string>
+    <string name="fav_is_saved">Saved as favorite</string>
+    <string name="fav_saved">Saved as favorite</string>
+    <string name="fav_removed">Removed from favorites</string>
+    <string name="fav_pool_name">Public exit</string>
+    <string name="fav_connect">Connect</string>
+    <string name="fav_rename">Rename</string>
+    <string name="fav_delete">Delete</string>
+    <string name="fav_name">Name</string>
+    <string name="fav_name_save">Save</string>
+    <string name="fav_kind_pool">Public exit: this exact config</string>
+    <string name="fav_kind_config">Your config</string>
+    <string name="fav_kind_way">Way and its settings: the exit address may differ</string>
+    <string name="fav_way_hint">WARP, Psiphon, Tor, Geph, Browsec and the other free ways pick their own servers, so for them the way and its settings are kept, not the exit itself.</string>
+    <string name="fav_details">IP %1$s · quality %2$s · %3$s</string>
+    <string name="fav_pinned_now">On your starred exit. Next exit leaves it.</string>
+    <string name="protection_group">Protection and sounds</string>
 </resources>
