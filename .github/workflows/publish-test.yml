@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52404295659"
-      TAG: bulldozer-test-4
+      RUN_ID: "52421241207"
+      TAG: bulldozer-test-5
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
@@ -21,14 +21,17 @@ jobs:
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 4: hide.me now uses the free "Unlimited FREE" server.
-          - hide.me's free plan now has one location only, "Unlimited FREE" (free-unlimited.hideservers.net); its country servers are Premium and refused free accounts with 401. Sign-in and connect now both go to free-unlimited, and hide.me has no location picker any more.
-          - A sign-in kept by an older test build (made on a country server) is dropped once: please sign in to hide.me again.
-          - If hide.me still refuses a fresh sign-in at connect, Bulldozer says so: hide.me's free plan may not allow third-party clients.
-          Also: AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free). hide.me is a trademark of eVenture; not endorsed.
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 5:
+          - hide.me is removed: its free plan rejects third-party clients such as Bulldozer. A hide.me choice becomes Free, automatic, and its saved sign-in is deleted.
+          - New free way: Browsec, no account. Bulldozer gets Browsec's list of free servers (lately Germany, Lithuania and Latvia) and connects to them as an HTTPS proxy (TLS on port 443). Pick a country or Fastest; if a server doesn't answer, the next one in the same country is tried. TCP only (no UDP for calls and games); it also works inside another way, such as WARP. Browsec is a trademark of its owner; not endorsed.
+          - New app icon: an orange bulldozer on a grey shield.
+          Also: AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys (Amnezia Free).
           Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          تازه در hide.me: طرح رایگان hide.me حالا فقط یک مکان دارد، «Unlimited FREE»؛ ورود و اتصال هر دو به همین سرور می‌روند و انتخاب مکان برداشته شد. ورود قبلی یک بار پاک می‌شود؛ لطفاً دوباره وارد hide.me شوید. اگر hide.me حتی ورود تازه را هم رد کند، بولدوزر می‌گوید که شاید طرح رایگان برنامه‌های غیررسمی را نپذیرد.
+          نسخه‌ی آزمایشی ۵:
+          - hide.me برداشته شد: طرح رایگانش برنامه‌های غیررسمی مثل بولدوزر را نمی‌پذیرد. اگر hide.me انتخاب شده بود، «رایگان، خودکار» جایش را می‌گیرد و ورود ذخیره‌شده‌اش پاک می‌شود.
+          - راه رایگان تازه: Browsec، بدون حساب. بولدوزر فهرست سرورهای رایگان Browsec را می‌گیرد (این روزها آلمان، لیتوانی و لتونی) و به شکل پراکسی HTTPS (TLS روی پورت ۴۴۳) به آن‌ها وصل می‌شود. یک کشور یا «سریع‌ترین» را انتخاب کنید؛ اگر سروری جواب ندهد، سرور بعدی همان کشور امتحان می‌شود. فقط TCP (تماس‌ها و بازی‌هایی که UDP می‌خواهند کار نمی‌کنند)؛ داخل راه‌های دیگر مثل WARP هم کار می‌کند. Browsec نشان تجاری صاحبش است و آن را تأیید نکرده.
+          - آیکون تازه‌ی برنامه: بولدوزر نارنجی روی سپر خاکستری.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 4" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 5" --notes-file notes.md apks/*.apk
