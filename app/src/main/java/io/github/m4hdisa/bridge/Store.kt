@@ -3,6 +3,7 @@ package io.github.m4hdisa.bridge
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 /**
@@ -79,6 +80,7 @@ class Store(context: Context) {
 
     init {
         migrate()
+        dropHideMe(context)
     }
 
     @get:Synchronized @set:Synchronized
@@ -290,10 +292,6 @@ class Store(context: Context) {
         get() = prefs.getString("protonSignInVia", "auto") ?: "auto"
         set(value) = prefs.edit().putString("protonSignInVia", value).apply()
 
-    var hidemeSignInVia: String
-        get() = prefs.getString("hidemeSignInVia", "auto") ?: "auto"
-        set(value) = prefs.edit().putString("hidemeSignInVia", value).apply()
-
     var includeSelf: Boolean
         get() = prefs.getBoolean("includeSelf", false)
         set(value) = prefs.edit().putBoolean("includeSelf", value).apply()
@@ -356,6 +354,45 @@ class Store(context: Context) {
         val text = prefs.getString(key, null) ?: return emptyList()
         val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
+
+    /**
+     * hide.me is gone (its free plan refuses clients other than its own; Browsec took its place):
+     * whoever had it picked is on Free, automatic; it leaves the advanced connection, the relays and
+     * what Auto learned; its saved sign-in, settings and files are removed.
+     */
+    private fun dropHideMe(context: Context) {
+        if (prefs.getBoolean("hidemeGone", false)) return
+        val gone = "hideme"
+        val edit = prefs.edit().putBoolean("hidemeGone", true)
+        if (prefs.getString("selected", null) == "way:$gone") edit.putString("selected", Ways.AUTO_FREE)
+        if (prefs.getString("through", null) == "way:$gone") edit.remove("through")
+        if (prefs.getString("lastAuto", null) == gone) edit.remove("lastAuto")
+        edit.remove("hidemeSignInVia").remove("place.$gone").remove("relay.$gone")
+        for ((key, value) in prefs.all) if (key.startsWith("relay.") && value is String && value.substringBefore('@') == gone) edit.remove(key)
+        prefs.getString("chain", null)?.takeIf { it.contains("\"$gone\"") }?.let { edit.remove("chain") }
+        prefs.getString("serverRelays", null)?.let { text ->
+            runCatching {
+                val o = JSONObject(text)
+                val drop = o.keys().asSequence().filter { o.optString(it) == "way:$gone" }.toList()
+                if (drop.isNotEmpty()) {
+                    drop.forEach { o.remove(it) }
+                    edit.putString("serverRelays", o.toString())
+                }
+            }
+        }
+        prefs.getString("autoNetworks", null)?.takeIf { it.contains("\"$gone\"") }?.let { text ->
+            runCatching {
+                val all = JSONObject(text)
+                for (net in all.keys()) all.optJSONObject(net)?.remove(gone)
+                edit.putString("autoNetworks", all.toString())
+            }
+        }
+        edit.apply()
+        runCatching {
+            File(context.filesDir, "free/$gone").takeIf { it.exists() }?.deleteRecursively()
+            File(context.filesDir, "free/bridge-places-$gone.json").delete()
+        }
     }
 
     /** Saved WARP configs are gone: whoever had one picked is on Free WARP. */

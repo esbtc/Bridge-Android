@@ -136,7 +136,10 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
     private fun placesFile(kind: WayKind) = File(dir, "bridge-places-${kind.id}.json")
 
     /** The locations a network offered last; empty until it has been asked once. */
-    fun knownPlaces(kind: WayKind): List<FreePlace> = runCatching { readPlaces(JSONArray(placesFile(kind).readText())) }.getOrDefault(emptyList())
+    fun knownPlaces(kind: WayKind): List<FreePlace> = if (kind == WayKind.Browsec) browsecPlaces(Browsec.cached(context)) else runCatching { readPlaces(JSONArray(placesFile(kind).readText())) }.getOrDefault(emptyList())
+
+    /** Browsec's countries with a free server, from its list. */
+    private fun browsecPlaces(servers: List<Browsec.Server>): List<FreePlace> = Browsec.countries(servers).map { FreePlace(it, it, "") }
 
     private fun readPlaces(a: JSONArray): List<FreePlace> = (0 until a.length()).map { a.getJSONObject(it) }.map {
         FreePlace(it.getString("code"), it.optString("country").ifEmpty { null }?.uppercase(), it.optString("name"))
@@ -153,6 +156,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         if (!installed(kind)) return emptyList()
         if (kind == WayKind.Lantern) return findLanternPlaces()
         if (kind == WayKind.Proton) return runCatching { Proton.places(context) }.getOrElse { note("Proton VPN: no countries (${it.message})"); emptyList() }
+        if (kind == WayKind.Browsec) return browsecPlaces(Browsec.fetch(context))
         val p = runFree(listOf(kind.id, "--locations", "--dir", dir.path), kind.id) { if (it.optString("type") == "locations") keepPlaces(kind, it) }
         Programs.pause(PLACES_MS) { Programs.exitCode(p) != null }
         // Its last line may still be on its way to the file.
@@ -416,80 +420,91 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         )
     }
 
-    // ---------- hide.me ----------
+    // ---------- Browsec ----------
 
     /**
-     * hide.me with the user's own account (see HideMe): WireGuard to one of its free servers, in
-     * libamnezia.so's own network stack, as a local SOCKS port. Through another way (`o.through`) it
-     * only goes inside one that carries UDP; then the WireGuard packets and hide.me's API both go
-     * through it. Straight, its API is asked straight first, and through another of Bulldozer's
-     * ways when nothing of hide.me's answers; WireGuard itself still goes straight.
+     * Browsec's free servers (see Browsec): an HTTPS proxy on each, reached by Xray as a local SOCKS port.
+     * Its list is asked for afresh each time, straight or inside the way it runs in (`o.through`); when
+     * that doesn't answer, the last list that came is used, and with none (or when none of its servers
+     * open) the list is asked for through another of Bulldozer's ways. Inside another way the servers'
+     * names are looked up at its far end; straight they are looked up here, and Fastest goes to the one
+     * that answers quickest. A server that doesn't open gives its place to the next of the same country.
      */
-    fun openHideMe(location: String, o: Options): Opened {
-        if (HideMe.user(context) == null) throw IOException("Sign in to hide.me first, on the Servers page")
-        if (o.through != null) return startHideMe(location, o, null, o.through)
-        try {
-            return startHideMe(location, o, null)
-        } catch (e: IOException) {
-            if (o.cancelled() || !e.message.orEmpty().contains("didn't answer")) throw e
+    fun openBrowsec(location: String, o: Options): Opened {
+        if (!XrayProcess(context).available) throw IOException("this build has no Xray")
+        val tried = HashSet<String>()
+        val why = mutableListOf<String>()
+        var fresh = Browsec.fetch(context, o.through)
+        var servers = fresh.ifEmpty { Browsec.cached(context).also { if (it.isNotEmpty()) note("Browsec: its list didn't come, so Bulldozer uses the last one it gave") } }
+        for (round in 0..1) {
+            if (servers.isEmpty() || round == 1) {
+                if (o.through != null || o.cancelled() || fresh.isNotEmpty()) break
+                note("Browsec: asking for its list through another way")
+                val route = Proton.apiRoute(context, o.cancelled, who = "Browsec") ?: break
+                fresh = try {
+                    Browsec.fetch(context, route.port, 20_000)
+                } finally {
+                    route.stop()
+                }
+                if (fresh.isEmpty()) break
+                servers = fresh
+            }
+            val opened = tryBrowsec(servers.filter { it.address !in tried }, location, o, tried, why)
+            if (opened != null) return opened
+            if (o.cancelled()) throw IOException("cancelled")
         }
-        note("hide.me: its servers don't answer straight from here, so Bulldozer asks them through another way")
-        val route = Proton.apiRoute(context, o.cancelled, who = "hide.me") ?: throw IOException("hide.me: none of Bulldozer's ways reached hide.me")
-        return try {
-            startHideMe(location, o, route.port)
-        } finally {
-            route.stop()
-        }
+        if (o.cancelled()) throw IOException("cancelled")
+        if (servers.isEmpty()) throw IOException("Browsec: its list of free servers didn't come")
+        if (tried.isEmpty() && location.isNotEmpty()) throw IOException(context.getString(R.string.browsec_no_servers) + " ($location)")
+        throw IOException("Browsec: none of its free servers opened (${why.joinToString("; ").take(400)})")
     }
 
-    private fun startHideMe(location: String, o: Options, via: Int?, through: Int? = null): Opened {
-        if (!HideMe.exe(context).exists()) throw IOException("this build has no libamnezia.so")
+    private fun tryBrowsec(servers: List<Browsec.Server>, location: String, o: Options, tried: MutableSet<String>, why: MutableList<String>): Opened? {
+        val mine = Browsec.order(servers, location)
+        if (mine.isEmpty()) return null
+        // Straight, the names are looked up here (Xray can't use the phone's DNS) and the quickest goes first.
+        val ips = if (o.through == null) mine.map { it.host }.distinct().associateWith { Browsec.resolve(it) } else emptyMap()
+        val ms = if (o.through == null && mine.size > 1) Browsec.measure(mine, ips) else emptyMap()
+        val order = Browsec.order(mine, location, Browsec.lastServer(context), ms)
+        val (opened, failed) = Browsec.firstThatOpens(order, o.cancelled) { s ->
+            tried += s.address
+            startBrowsec(s, if (o.through == null) ips[s.host] ?: throw IOException("its name can't be looked up from here") else null, o)
+        }
+        failed.forEach { note("Browsec: $it") }
+        why += failed
+        return opened
+    }
+
+    private fun startBrowsec(s: Browsec.Server, ip: String?, o: Options): Opened {
+        note("Browsec: connecting to ${s.host} (${s.country})${o.through?.let { " through local SOCKS $it" } ?: ""}")
         val port = Programs.freePort()
-        // The free plan has one location only, so `location` (a country an older Bulldozer kept) goes unused.
-        note("hide.me: connecting to ${HideMe.HOST} (${HideMe.PLACE_NAME})${through?.let { " through local SOCKS $it" } ?: ""}")
-        val ready = AtomicBoolean(false)
-        val problem = AtomicReference("")
-        val args = listOf(HideMe.exe(context).path, "hideme", "--data", HideMe.dir(context).path, "--hosts", HideMe.HOST, "--port", "$port") + Proton.dns(context) +
-            (via?.let { listOf("--via", "127.0.0.1:$it") } ?: emptyList()) +
-            (through?.let { listOf("--relay", "127.0.0.1:$it") } ?: emptyList())
-        val p = run(args) { line ->
-            val t = line.removePrefix("BRIDGE-AMNEZIA ")
-            when {
-                t.startsWith("READY") -> {
-                    ready.set(true)
-                    note("hide.me: connected (local SOCKS $port)")
+        val name = "xray-browsec-${BROWSEC_RUNS.incrementAndGet()}"
+        val xrayLog = File(context.cacheDir, "$name.log")
+        xrayLog.delete()
+        val xray = XrayProcess(context, name)
+        val config = Xray.config(listOf(Xray.Entry(port, Browsec.outbound(s, ip))), "", "", through = o.through)
+        try {
+            xray.start(config, port, xrayLog)
+        } catch (e: IOException) {
+            xrayLog.delete()
+            throw e
+        }
+        val until = System.currentTimeMillis() + if (o.through != null) BROWSEC_RELAYED_MS else BROWSEC_READY_MS
+        while (!o.cancelled() && xray.running && System.currentTimeMillis() < until) {
+            if (Net.pingThroughSocks(port, 8_000)) {
+                Browsec.keepLast(context, s)
+                note("Browsec: connected to ${s.host} (local SOCKS $port)")
+                return Opened(port, check = { xray.running }) {
+                    xray.stop()
+                    xrayLog.delete()
                 }
-                t.startsWith("SERVER ") -> note("hide.me: server ${t.removePrefix("SERVER ")}")
-                t.startsWith("ERROR ") -> {
-                    problem.set(t.removePrefix("ERROR "))
-                    note("[hide.me] $t")
-                }
-                else -> note("[hide.me] ${t.take(300)}")
             }
+            Thread.sleep(300)
         }
-        // Through another way each hide.me server gets 30 s instead of 12, so the whole start gets longer too.
-        val limit = if (via != null || through != null) HIDEME_RELAYED_READY_MS else HIDEME_READY_MS
-        val until = System.currentTimeMillis() + limit
-        while (System.currentTimeMillis() < until && !o.cancelled() && Programs.exitCode(p) == null) {
-            if (ready.get() && Net.pingThroughSocks(port, 10_000)) return Opened(port, p) { end(p) }
-            Thread.sleep(250)
-        }
-        val ended = Programs.exitCode(p) != null
-        if (ended) Programs.pause(300) { problem.get().isNotEmpty() }
-        end(p)
-        if (o.cancelled()) throw IOException("cancelled")
-        // hide.me no longer takes the sign-in (a changed password, or a token that ran out): it is gone, and signing in again helps.
-        if (problem.get().startsWith("SIGNIN ")) throw IOException(context.getString(R.string.hideme_err_signin_again) + " (" + problem.get().removePrefix("SIGNIN ").take(200) + ")")
-        // A fresh sign-in was refused too: the free plan may not take clients other than hide.me's own.
-        if (problem.get().startsWith("NOCLIENT ")) throw IOException(context.getString(R.string.hideme_err_no_client) + " (" + problem.get().removePrefix("NOCLIENT ").take(200) + ")")
-        throw IOException(
-            when {
-                problem.get().isNotEmpty() -> "hide.me: ${problem.get().take(200)}"
-                ended -> "hide.me stopped"
-                ready.get() -> "hide.me connected, but nothing passed through it"
-                else -> "hide.me did not connect within ${limit / 1000} s"
-            },
-        )
+        val last = runCatching { xrayLog.readLines().filter { it.isNotBlank() }.takeLast(2).joinToString(" | ") }.getOrDefault("")
+        xray.stop()
+        xrayLog.delete()
+        throw IOException(if (o.cancelled()) "cancelled" else "nothing passed through it${if (last.isNotEmpty()) " ($last)" else ""}")
     }
 
     // ---------- Tor ----------
@@ -721,8 +736,10 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         /** A Go crash's first line: what killed it. */
         private val LANTERN_CRASH = Regex("^(panic:|fatal error:|runtime: |SIGSEGV|signal )")
         private const val PROTON_READY_MS = 130_000L
-        private const val HIDEME_READY_MS = 120_000L
-        private const val HIDEME_RELAYED_READY_MS = 210_000L
+        /** How long one Browsec server gets to carry a request, straight and inside another way. */
+        private const val BROWSEC_READY_MS = 15_000L
+        private const val BROWSEC_RELAYED_MS = 30_000L
+        private val BROWSEC_RUNS = java.util.concurrent.atomic.AtomicInteger()
         private const val LANTERN_PLACES_MS = 95_000L
 
         /** Tor with its own start, and inside another tunnel. */
@@ -744,7 +761,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 WayKind.Tor -> File(libs, "libtor.so").exists()
                 WayKind.Lantern -> File(libs, "liblantern.so").exists()
                 WayKind.Proton -> File(libs, "libproton.so").exists()
-                WayKind.HideMe -> File(libs, "libamnezia.so").exists()
+                WayKind.Browsec -> File(libs, "libxray.so").exists()
                 WayKind.Warp -> WarpRunner.isAvailable(context)
                 WayKind.Psiphon -> WarpRunner.isAvailable(context) && File(libs, "libpsiphon.so").exists()
                 WayKind.Firefox -> FoxCore.isAvailable(context)

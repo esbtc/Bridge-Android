@@ -53,6 +53,14 @@ object Net {
      */
     fun pingThroughSocks(port: Int, timeoutMs: Int = 5_000, host: String = "www.google.com", path: String = "/generate_204"): Boolean = askThroughSocks(port, host, path, timeoutMs) == 204
 
+    /** A whole HTTPS GET to `host` through a local SOCKS5 port with no password, or null when nothing (or a wrong certificate) came within about `timeoutMs`. */
+    fun getThroughSocks(port: Int, host: String, path: String, timeoutMs: Int = 15_000): Page? = overSocks(port, host, timeoutMs) { s, left ->
+        s.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: $USER_AGENT\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".toByteArray())
+        s.outputStream.flush()
+        left()
+        readResponse(s.inputStream)
+    }
+
     /** The status `host` answers with through a local SOCKS5 port with no password, or null when nothing came within about `timeoutMs` or its certificate isn't its own. */
     fun askThroughSocks(port: Int, host: String, path: String, timeoutMs: Int = 5_000): Int? = overSocks(port, host, timeoutMs) { s, left ->
         s.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 (Linux; Android 14) Bridge\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray())

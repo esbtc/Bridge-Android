@@ -155,9 +155,8 @@ fun ConnectedLight(on: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun LogoTile() {
-    Box(Modifier.size(36.dp).clip(ControlShape).background(Bridge.primary), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_notification), null, Modifier.size(26.dp), tint = Bridge.primaryForeground)
-    }
+    // Bulldozer's own icon: the bulldozer on its shield.
+    Image(painterResource(R.drawable.ic_logo), null, Modifier.size(36.dp).clip(ControlShape))
 }
 
 /** "1:05" or "1:02:05", kept left to right in Persian text; ticks every second. */
@@ -583,10 +582,8 @@ fun Ping(server: Server, model: AppModel) {
     }
 }
 
-/** The small round mark: the logo on its blue. */
+/** The small mark: Bulldozer's icon. */
 @Composable
 fun LogoMark(modifier: Modifier = Modifier) {
-    Box(modifier.size(32.dp).clip(ItemShape).background(Bridge.primary), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_notification), null, Modifier.size(20.dp), tint = Bridge.primaryForeground)
-    }
+    Image(painterResource(R.drawable.ic_logo), null, modifier.size(32.dp).clip(ItemShape))
 }

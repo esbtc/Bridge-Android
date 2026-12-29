@@ -19,7 +19,7 @@ enum class WayKind(val label: String, val id: String) {
     VpnGate("VPN Gate", "vpngate"),
     Lantern("Lantern", "lantern"),
     Proton("Proton VPN", "proton"),
-    HideMe("hide.me", "hideme"),
+    Browsec("Browsec", "browsec"),
     Tor("Tor", "tor"),
     ;
 
@@ -77,9 +77,9 @@ object Ways {
 
     /**
      * The order Auto tries the free ways in, the one that worked last time first. Never Firefox VPN, which
-     * spends the user's monthly data with Mozilla; Proton VPN and hide.me only with the user's own account, last.
+     * spends the user's monthly data with Mozilla; Proton VPN only with the user's own account, last.
      */
-    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton, WayKind.HideMe)
+    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Browsec, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton)
 
     fun autoOrder(last: WayKind?): List<WayKind> = listOfNotNull(last?.takeIf { it in AUTO_ORDER }) + AUTO_ORDER.filter { it != last }
 
@@ -119,16 +119,16 @@ object Ways {
     }
 
     /** The networks with a row of their own on the Servers page, besides Free WARP and Firefox VPN. */
-    val FREE = listOf(WayKind.Psiphon, WayKind.Lantern, WayKind.Proton, WayKind.HideMe, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
+    val FREE = listOf(WayKind.Psiphon, WayKind.Lantern, WayKind.Proton, WayKind.Browsec, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
 
     /**
-     * Ways that need UDP on the way to their servers: Proton VPN and hide.me are WireGuard. They only go inside the
-     * ways in CARRIES_UDP (and the user's own servers); Psiphon, Opera, VeePN, 1VPN, Tor and Lantern carry TCP only.
+     * Ways that need UDP on the way to their servers: Proton VPN is WireGuard. They only go inside the
+     * ways in CARRIES_UDP (and the user's own servers); Psiphon, Opera, VeePN, 1VPN, Browsec, Tor and Lantern carry TCP only.
      */
-    val NEEDS_UDP = setOf(WayKind.Proton, WayKind.HideMe)
+    val NEEDS_UDP = setOf(WayKind.Proton)
 
     /** Ways that need the user's own account signed in before they can be used. */
-    val NEEDS_ACCOUNT = setOf(WayKind.Proton, WayKind.HideMe)
+    val NEEDS_ACCOUNT = setOf(WayKind.Proton)
 
     /**
      * Ways whose automatic relay is the phone's own line: they go through a relay only when one is chosen.
@@ -194,6 +194,9 @@ object Ways {
     /** The places each network offers; VeePN's, VPN Gate's and Lantern's come from the network (FreeWays.places) and Firefox VPN's from its core. */
     val TOR_COUNTRIES = listOf("DE", "NL", "US", "FR", "SE", "CH", "AT", "GB", "PL", "RO", "FI", "CA")
     val OPERA_REGIONS = listOf("EU", "AM", "AS")
+
+    /** Where Browsec's free servers were on 2026-12-28, shown until Browsec gives its own list (Browsec.COUNTRIES). */
+    val BROWSEC_COUNTRIES get() = Browsec.COUNTRIES
 
     /**
      * The relays Bridge may pick by itself, in this order; null is the phone's own line. Never Firefox

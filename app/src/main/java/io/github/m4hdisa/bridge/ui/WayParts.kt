@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.m4hdisa.bridge.AppModel
 import io.github.m4hdisa.bridge.Fox
-import io.github.m4hdisa.bridge.HideMe
 import io.github.m4hdisa.bridge.Hop
 import io.github.m4hdisa.bridge.OwnRelay
 import io.github.m4hdisa.bridge.Pings
@@ -132,9 +131,9 @@ fun WayMark(kind: WayKind, size: Dp = 22.dp) {
                 }
                 drawPath(v, Color.White, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            // Bulldozer's own simple mark, not hide.me's logo.
-            WayKind.HideMe -> Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF2E6FD8)), contentAlignment = Alignment.Center) {
-                Text("h", fontSize = (size.value * 0.62f).sp, lineHeight = (size.value * 0.7f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+            // Bulldozer's own simple mark, not Browsec's logo.
+            WayKind.Browsec -> Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF2FA66A)), contentAlignment = Alignment.Center) {
+                Text("B", fontSize = (size.value * 0.6f).sp, lineHeight = (size.value * 0.7f).sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
@@ -167,8 +166,10 @@ fun placesOf(model: AppModel, kind: WayKind): List<PlaceOption> {
             PlaceOption(it, it, countryName(it))
         }
         WayKind.Proton -> listOf(fastest) + model.offered[kind].orEmpty().map { it.code }.distinct().map { PlaceOption(it, it, countryName(it)) }
-        // hide.me's free plan has one location only, "Unlimited FREE": hide.me picks where it leaves.
-        WayKind.HideMe -> listOf(PlaceOption("", null, HideMe.PLACE_NAME, stringResource(R.string.hideme_place_line)))
+        // Until Browsec's list has come once, the countries its free servers were in.
+        WayKind.Browsec -> listOf(fastest) + (model.offered[kind]?.map { it.code }?.distinct()?.ifEmpty { null } ?: Ways.BROWSEC_COUNTRIES.takeIf { kind !in model.findingPlaces }.orEmpty()).map {
+            PlaceOption(it, it, countryName(it))
+        }
         WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate -> listOf(fastest) + model.offered[kind].orEmpty().distinctBy { it.code }.map { p ->
             val country = p.country?.let { countryName(it) }
             PlaceOption(p.code, p.country, country ?: p.name, p.name.takeIf { country != null && it.isNotEmpty() && !it.equals(country, true) })
@@ -181,8 +182,6 @@ val PSIPHON_COUNTRIES: List<String> = Warp.LOCATIONS.mapNotNull { Warp.psiphonRe
 
 @Composable
 fun placeOption(model: AppModel, kind: WayKind, code: String): PlaceOption {
-    // A country an older Bulldozer kept for hide.me is no longer offered: its one location stands for it.
-    if (kind == WayKind.HideMe) return placesOf(model, kind).first()
     val known = placesOf(model, kind).firstOrNull { it.code == code }
     if (known != null) return known
     // Its list isn't here yet.
@@ -284,7 +283,6 @@ private fun Places(model: AppModel, kind: WayKind, chosen: String, onChoose: (St
 fun usable(model: AppModel, kind: WayKind) = when (kind) {
     WayKind.Firefox -> model.foxAccounts?.any { it.ready } == true
     WayKind.Proton -> model.protonUser != null
-    WayKind.HideMe -> model.hidemeUser != null
     else -> true
 }
 
@@ -294,7 +292,6 @@ fun failedInTest(model: AppModel, kind: WayKind): Boolean = model.wayTest?.takeI
 private fun networkLine(model: AppModel, kind: WayKind): String? = when {
     kind == WayKind.Firefox -> stringResource(if (usable(model, kind)) R.string.way_uses_data else R.string.way_needs_account)
     kind == WayKind.Proton && !usable(model, kind) -> stringResource(R.string.proton_needs_account)
-    kind == WayKind.HideMe && !usable(model, kind) -> stringResource(R.string.hideme_needs_account)
     failedInTest(model, kind) -> stringResource(R.string.way_failed_test)
     else -> null
 }
@@ -442,12 +439,9 @@ private fun ExitChip(model: AppModel, kind: WayKind?, onPick: (WayPick) -> Unit)
         kind == null -> WayPick.PartPlace(1).takeIf { model.chain[1].kind != WayKind.Warp }
         // Inside a relay WARP has no countries of its own.
         kind == WayKind.Warp && model.relays[kind].let { it?.kind != null || it?.server != null } -> null
-        // hide.me's free plan has one location: nothing to choose.
-        kind == WayKind.HideMe -> null
         else -> WayPick.Place(kind)
     }
     val place = when {
-        kind == WayKind.HideMe -> placeOption(model, kind, "")
         pick == null -> PlaceOption("", null, stringResource(R.string.way_any))
         kind == null -> placeOption(model, model.chain[1].kind, model.chain[1].location)
         else -> placeOption(model, kind, model.placeOf(kind))

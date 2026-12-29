@@ -47,4 +47,40 @@ class StoreMigrationTest {
             assertFalse(prefs.contains("warpConfigs"))
         }
     }
+
+    @Test
+    fun hideMeIsGoneAfterTheUpdate() {
+        prefs.edit().clear()
+            .putString("selected", "way:hideme")
+            .putString("through", "way:hideme")
+            .putString("lastAuto", "hideme")
+            .putString("hidemeSignInVia", "direct")
+            .putString("place.hideme", "NL")
+            .putString("relay.hideme", "warp@")
+            .putString("relay.opera", "hideme@")
+            .putString("relay.tor", "warp@")
+            .putString("chain", """[{"kind":"warp","location":""},{"kind":"hideme","location":""}]""")
+            .putString("serverRelays", """{"a1":"way:hideme","b2":"straight"}""")
+            .putString("autoNetworks", """{"n1":{"hideme":{"ok":5},"warp":{"ok":6}}}""")
+            .commit()
+        val dir = java.io.File(context.filesDir, "free/hideme").apply { mkdirs() }
+        java.io.File(dir, "token.json").writeText("{}")
+        val store = Store(context)
+        assertEquals(Ways.AUTO_FREE, store.selected)
+        assertEquals(null, store.through)
+        assertEquals(null, store.lastAuto)
+        for (key in listOf("hidemeSignInVia", "place.hideme", "relay.hideme", "relay.opera", "chain")) assertFalse(key, prefs.contains(key))
+        assertEquals("warp@", prefs.getString("relay.tor", null))
+        assertEquals(mapOf("b2" to "straight"), store.serverRelays)
+        assertEquals(setOf(WayKind.Warp), store.autoSeen("n1").keys)
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun otherChoicesStayWhenHideMeGoes() {
+        prefs.edit().clear().putString("selected", "way:browsec").putString("through", "way:warp").commit()
+        val store = Store(context)
+        assertEquals("way:browsec", store.selected)
+        assertEquals("way:warp", store.through)
+    }
 }

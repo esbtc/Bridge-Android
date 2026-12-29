@@ -61,7 +61,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
             WayKind.Tor -> free.openTor(hop.location, o)
             WayKind.Lantern -> free.openLantern(hop.location, o)
             WayKind.Proton -> free.openProton(hop.location, o)
-            WayKind.HideMe -> free.openHideMe(hop.location, o)
+            WayKind.Browsec -> free.openBrowsec(hop.location, o)
             WayKind.Firefox -> FoxCore.get(context).let { core -> Opened(core.connect(hop.location, through) { halt() }) { core.disconnect() } }
             WayKind.Psiphon -> runner().openPsiphon(hop.location, through, listOfNotNull(apart, inside?.id).joinToString("-").ifEmpty { null }, halt)
             WayKind.Warp -> if (through != null) runner().openInside(through, halt) else runner().openApart(halt)
@@ -103,7 +103,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
     private fun auto(store: Store, onDied: () -> Unit): Result {
         val network = NetworkCode.of(context)
         val seen = network?.let { store.autoSeen(it) }.orEmpty()
-        val order = (if (seen.isNotEmpty()) Ways.autoOrderOn(seen, last = store.lastAuto) else Ways.autoOrder(store.lastAuto)).filter { FreeWays.isInstalled(context, it) && (it != WayKind.Proton || Proton.user(context) != null) && (it != WayKind.HideMe || HideMe.user(context) != null) }
+        val order = (if (seen.isNotEmpty()) Ways.autoOrderOn(seen, last = store.lastAuto) else Ways.autoOrder(store.lastAuto)).filter { FreeWays.isInstalled(context, it) && (it != WayKind.Proton || Proton.user(context) != null) }
         val missed = mutableListOf<String>()
         // Failures are written only once another way connects: when none does, the network itself is down
         // (or moving), and that says nothing about the ways, so it mustn't wipe out what was learned.

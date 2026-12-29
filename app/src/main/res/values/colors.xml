@@ -5,7 +5,7 @@
     <!-- The logo blue. -->
     <color name="primary">#023EE8</color>
     <!-- Bulldozer's own icon colour (Bridge's is primary), so the two apps can't be confused. -->
-    <color name="launcher">#0E8F62</color>
+    <color name="launcher">#0F1220</color>
     <!-- The logo blue, lightened for text and icons on the dark screen. -->
     <color name="brand">#649AFF</color>
 </resources>

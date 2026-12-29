@@ -55,24 +55,40 @@ class WaysTest {
         assertTrue(Ways.canNest(WayKind.Warp, WayKind.Proton))
         assertTrue(Ways.canNest(WayKind.Firefox, WayKind.Proton))
         // Only ways that carry UDP: never inside the TCP-only ones.
-        for (k in listOf(WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Tor, WayKind.Lantern, WayKind.VpnGate)) assertFalse(Ways.canNest(k, WayKind.Proton))
+        for (k in listOf(WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Browsec, WayKind.Tor, WayKind.Lantern, WayKind.VpnGate)) assertFalse(Ways.canNest(k, WayKind.Proton))
     }
 
     @Test
-    fun `hide me is WireGuard too, so it only goes inside the ways that carry UDP`() {
-        assertTrue(WayKind.HideMe in Ways.NEEDS_UDP)
-        assertEquals(WayKind.HideMe, WayKind.of("hideme"))
-        assertEquals("way:hideme", Ways.idOf(WayKind.HideMe))
-        assertEquals(listOf(null, WayKind.Warp), Ways.relayOrder(WayKind.HideMe))
-        for (kind in WayKind.entries) assertTrue(WayKind.HideMe !in Ways.relayOrder(kind))
-        assertTrue(Ways.canNest(WayKind.Warp, WayKind.HideMe))
-        assertTrue(Ways.canNest(WayKind.Firefox, WayKind.HideMe))
-        for (k in WayKind.entries.filter { it !in Ways.CARRIES_UDP }) assertFalse("$k", Ways.canNest(k, WayKind.HideMe))
-        val pairs = Ways.toTest(WayKind.entries).filter { it.size == 2 && WayKind.HideMe in it.map { h -> h.kind } }
-        assertTrue(pairs.isNotEmpty() && pairs.all { it[1].kind == WayKind.HideMe && it[0].kind in Ways.CARRIES_UDP })
-        assertEquals(listOf(Hop(WayKind.Warp), Hop(WayKind.HideMe)), Ways.pickInChain(listOf(Hop(WayKind.Opera), Hop(WayKind.Tor)), 1, WayKind.HideMe))
-        // Last in Auto, after Proton VPN: it needs the user's own account.
-        assertEquals(WayKind.HideMe, Ways.autoOrder(null).last())
+    fun `Browsec carries TCP only, goes inside any other way and carries the TCP ones`() {
+        assertEquals(WayKind.Browsec, WayKind.of("browsec"))
+        assertEquals("way:browsec", Ways.idOf(WayKind.Browsec))
+        assertNull(WayKind.of("hideme"))
+        // An HTTPS proxy: no UDP through it, so nothing that needs UDP goes inside it.
+        assertFalse(WayKind.Browsec in Ways.CARRIES_UDP)
+        assertFalse(WayKind.Browsec in Ways.NEEDS_UDP)
+        assertFalse(WayKind.Browsec in Ways.NEEDS_ACCOUNT)
+        assertFalse(Ways.canNest(WayKind.Browsec, WayKind.Proton))
+        assertFalse(Ways.canNest(WayKind.Browsec, WayKind.Browsec))
+        // It goes inside every other way, TCP-only ones too, and TCP ways go inside it.
+        for (k in WayKind.entries.filter { it != WayKind.Browsec }) assertTrue("$k", Ways.canNest(k, WayKind.Browsec))
+        for (k in listOf(WayKind.Opera, WayKind.VeePN, WayKind.Tor, WayKind.Psiphon, WayKind.Lantern, WayKind.Warp)) assertTrue("$k", Ways.canNest(WayKind.Browsec, k))
+        // Its own line first, then the relays Bulldozer may pick by itself; never picked as a relay by itself.
+        assertEquals(listOf(null, WayKind.Warp, WayKind.Opera, WayKind.VeePN, WayKind.Tor), Ways.relayOrder(WayKind.Browsec))
+        for (kind in WayKind.entries) assertTrue(WayKind.Browsec !in Ways.relayOrder(kind))
+        // The full test tries it alone, inside the others and around the TCP ones, never around Proton VPN.
+        val all = Ways.toTest(WayKind.entries)
+        assertTrue(listOf(Hop(WayKind.Browsec)) in all)
+        assertTrue(listOf(Hop(WayKind.Warp), Hop(WayKind.Browsec)) in all)
+        assertTrue(listOf(Hop(WayKind.Tor), Hop(WayKind.Browsec)) in all)
+        assertTrue(listOf(Hop(WayKind.Browsec), Hop(WayKind.Warp)) in all)
+        assertFalse(listOf(Hop(WayKind.Browsec), Hop(WayKind.Proton)) in all)
+        // Proton VPN picked inside Browsec moves Browsec out for one that carries UDP.
+        assertEquals(listOf(Hop(WayKind.Warp), Hop(WayKind.Proton)), Ways.pickInChain(listOf(Hop(WayKind.Browsec), Hop(WayKind.Tor)), 1, WayKind.Proton))
+        assertEquals(listOf(Hop(WayKind.Opera), Hop(WayKind.Browsec)), Ways.pickInChain(listOf(Hop(WayKind.Opera), Hop(WayKind.Tor)), 1, WayKind.Browsec))
+        // A free way of its own on the Servers page, and in Auto (no account), before Proton VPN.
+        assertTrue(WayKind.Browsec in Ways.FREE)
+        assertTrue(WayKind.Browsec in Ways.autoOrder(null))
+        assertEquals(WayKind.Proton, Ways.autoOrder(null).last())
     }
 
     @Test
