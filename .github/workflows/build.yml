@@ -112,10 +112,40 @@ jobs:
           path: lantern-out
           key: run-${{ github.run_id }}-${{ github.run_attempt }}-lantern
 
+  geph:
+    name: Geph's client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Reuse the build if this version was already built
+        id: cached
+        uses: actions/cache@v4
+        with:
+          path: geph-out
+          key: geph-${{ hashFiles('native/geph/*', '.github/get-geph.sh') }}-v1
+      - name: Set up the Android NDK
+        if: steps.cached.outputs.cache-hit != 'true'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+      - name: Build geph5-client from Geph's source for each ABI
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          bash .github/get-geph.sh
+      - name: Keep it for the next job
+        uses: actions/cache/save@v4
+        with:
+          path: geph-out
+          key: run-${{ github.run_id }}-${{ github.run_attempt }}-geph
+
   apk:
     name: Test and build the APKs
     runs-on: ubuntu-latest
-    needs: [libbox, lantern]
+    needs: [libbox, lantern, geph]
     steps:
       # The APKs for every processor and the universal one take several GB while they are packed.
       - name: Make room on the runner
@@ -175,6 +205,26 @@ jobs:
           cp lantern-out/LICENSE-GPL-3.0.txt app/src/main/assets/licenses/LICENSE-GPL-3.0-lantern.txt
           cp lantern-out/LANTERN-SOURCE.txt app/src/main/assets/licenses/
           ls -l app/src/main/jniLibs/*/liblantern.so
+      - name: Get Geph's client
+        uses: actions/cache/restore@v4
+        with:
+          path: geph-out
+          key: run-${{ github.run_id }}-${{ github.run_attempt }}-geph
+          fail-on-cache-miss: true
+      - name: Put Geph's client with the other programs
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64; do install -m 755 "geph-out/$abi/libgeph.so" "app/src/main/jniLibs/$abi/libgeph.so"; done
+          cp geph-out/LICENSE-MPL-2.0-geph.txt geph-out/GEPH-SOURCE.txt app/src/main/assets/licenses/
+          ls -l app/src/main/jniLibs/*/libgeph.so
+      # The public exits' list as of this build, for a first start whose list doesn't come through the way in.
+      # The list changes every 12 hours, so it is fetched here and never kept in the repository.
+      - name: Get a seed of the public exit list
+        run: |
+          mkdir -p app/src/main/assets/pool
+          if curl -fsSL --retry 3 --max-filesize 16777216 -o pool-list.txt "https://raw.githubusercontent.com/justVisiting992/xray-Config-Collector/main/mixed_iran.txt"; then
+            grep -E '^(vless|vmess|trojan|ss)://' pool-list.txt | head -n 4000 > app/src/main/assets/pool/seed.txt || true
+          fi
+          wc -l app/src/main/assets/pool/seed.txt 2>/dev/null || echo "no seed this time"
       - name: Set up Java
         uses: actions/setup-java@v5
         with:

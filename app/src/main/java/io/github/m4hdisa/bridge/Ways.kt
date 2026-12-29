@@ -20,6 +20,9 @@ enum class WayKind(val label: String, val id: String) {
     Lantern("Lantern", "lantern"),
     Proton("Proton VPN", "proton"),
     Browsec("Browsec", "browsec"),
+    Geph("Geph", "geph"),
+    /** The public exit pool (ExitPool): free public configs as the exit, always inside another way. */
+    Pool("Public exits", "pool"),
     Tor("Tor", "tor"),
     ;
 
@@ -79,7 +82,7 @@ object Ways {
      * The order Auto tries the free ways in, the one that worked last time first. Never Firefox VPN, which
      * spends the user's monthly data with Mozilla; Proton VPN only with the user's own account, last.
      */
-    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Browsec, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton)
+    private val AUTO_ORDER = listOf(WayKind.Warp, WayKind.Psiphon, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.Browsec, WayKind.Geph, WayKind.Lantern, WayKind.VpnGate, WayKind.Tor, WayKind.Proton)
 
     fun autoOrder(last: WayKind?): List<WayKind> = listOfNotNull(last?.takeIf { it in AUTO_ORDER }) + AUTO_ORDER.filter { it != last }
 
@@ -119,11 +122,13 @@ object Ways {
     }
 
     /** The networks with a row of their own on the Servers page, besides Free WARP and Firefox VPN. */
-    val FREE = listOf(WayKind.Psiphon, WayKind.Lantern, WayKind.Proton, WayKind.Browsec, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
+    val FREE = listOf(WayKind.Psiphon, WayKind.Geph, WayKind.Pool, WayKind.Lantern, WayKind.Proton, WayKind.Browsec, WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Tor)
 
     /**
      * Ways that need UDP on the way to their servers: Proton VPN is WireGuard. They only go inside the
      * ways in CARRIES_UDP (and the user's own servers); Psiphon, Opera, VeePN, 1VPN, Browsec, Tor and Lantern carry TCP only.
+     * Geph reaches its network over TCP only (bridges and brokers), so it goes inside any way; its SOCKS port
+     * carries UDP too (SOCKS5 UDP ASSOCIATE, through its tunnel), so it is in CARRIES_UDP.
      */
     val NEEDS_UDP = setOf(WayKind.Proton)
 
@@ -136,7 +141,13 @@ object Ways {
      * daily allowance on each try, and without a relay runs exactly as before relays came to it.
      */
     val STRAIGHT_UNLESS_CHOSEN = setOf(WayKind.Firefox, WayKind.Lantern)
-    val CARRIES_UDP = setOf(WayKind.Warp, WayKind.Firefox)
+    val CARRIES_UDP = setOf(WayKind.Warp, WayKind.Firefox, WayKind.Geph)
+
+    /**
+     * Ways that never go from the phone's own line: the public exit pool's configs are strangers' servers, so
+     * its list and every config are reached inside another way (WARP first). They are only ever the inner way.
+     */
+    val NEEDS_ENTRY = setOf(WayKind.Pool)
 
     /** What Store.selected holds for a way. */
     fun idOf(kind: WayKind): String = when (kind) {
@@ -158,7 +169,7 @@ object Ways {
      * Whether `inner` can run inside `outer`. A network inside itself adds nothing (one Lantern, or one
      * Proton VPN, runs at a time), and the ways in NEEDS_UDP only go inside one that carries UDP.
      */
-    fun canNest(outer: WayKind, inner: WayKind): Boolean = outer != inner && (inner !in NEEDS_UDP || outer in CARRIES_UDP)
+    fun canNest(outer: WayKind, inner: WayKind): Boolean = outer != inner && outer !in NEEDS_ENTRY && (inner !in NEEDS_UDP || outer in CARRIES_UDP)
 
     /** What takes the other part of the advanced connection when the one picked doesn't fit with it, in this order. */
     private val FITS_FIRST = listOf(WayKind.Warp, WayKind.Opera, WayKind.VeePN, WayKind.Tor, WayKind.Psiphon, WayKind.OneVPN, WayKind.Firefox)
@@ -170,6 +181,8 @@ object Ways {
      * to one that fits, WARP first.
      */
     fun pickInChain(chain: List<Hop>, index: Int, kind: WayKind): List<Hop> {
+        // The public exits are only ever the inner way: picked as the relay, they take the tunnel's place.
+        if (index == 0 && kind in NEEDS_ENTRY) return pickInChain(chain, 1, kind)
         val here = chain[index]
         val other = chain[1 - index]
         var (mine, its) = if (other.kind == kind) other to here else (if (here.kind == kind) here else Hop(kind)) to other
@@ -198,6 +211,10 @@ object Ways {
     /** Where Browsec's free servers were on 2026-12-28, shown until Browsec gives its own list (Browsec.COUNTRIES). */
     val BROWSEC_COUNTRIES get() = Browsec.COUNTRIES
 
+    /** Where Geph's free exits and the public exits' configs were on 2026-12-29, shown until their own lists come. */
+    val GEPH_COUNTRIES get() = Geph.FREE_COUNTRIES
+    val POOL_COUNTRIES get() = ExitPool.COUNTRIES
+
     /**
      * The relays Bridge may pick by itself, in this order; null is the phone's own line. Never Firefox
      * VPN, which spends the user's monthly data, nor VPN Gate, whose servers belong to volunteers
@@ -214,7 +231,7 @@ object Ways {
      * `here`: what connected this way on this network last time; it goes first, even before the own line, since
      * the own line lost to it then (a way that needed a relay here would otherwise go straight first each time).
      */
-    fun relayOrder(inner: WayKind, last: Past? = null, dead: Past? = null, here: Past? = null): List<WayKind?> = RELAYS.filter { it != inner && (it == null || canNest(it, inner) && inner != WayKind.Lantern) }.sortedBy { r ->
+    fun relayOrder(inner: WayKind, last: Past? = null, dead: Past? = null, here: Past? = null): List<WayKind?> = RELAYS.filter { it != inner && (if (it == null) inner !in NEEDS_ENTRY else canNest(it, inner) && inner != WayKind.Lantern) }.sortedBy { r ->
         when {
             dead != null && r == dead.kind -> 3
             here != null && r == here.kind -> -1
@@ -234,9 +251,11 @@ object Ways {
      */
     fun toTest(kinds: List<WayKind>): List<List<Hop>> {
         fun fits(outer: WayKind, inner: WayKind) = canNest(outer, inner) && outer != WayKind.VpnGate && outer != WayKind.Lantern && outer !in NEEDS_UDP &&
-            (inner != WayKind.VpnGate || outer in CARRIES_GATE) && (inner != WayKind.Lantern || outer == WayKind.Warp)
+            (inner != WayKind.VpnGate || outer in CARRIES_GATE) && (inner != WayKind.Lantern || outer == WayKind.Warp) &&
+            // The public exits only inside WARP: each try tests a batch of strangers' configs.
+            (inner !in NEEDS_ENTRY || outer == WayKind.Warp)
         val pairs = kinds.flatMap { o -> kinds.filter { fits(o, it) }.map { o to it } }.sortedBy { if (it in PRESETS) 0 else 1 }
-        return kinds.map { listOf(Hop(it)) } + pairs.map { (o, i) -> listOf(Hop(o), Hop(i)) }
+        return kinds.filter { it !in NEEDS_ENTRY }.map { listOf(Hop(it)) } + pairs.map { (o, i) -> listOf(Hop(o), Hop(i)) }
     }
 }
 

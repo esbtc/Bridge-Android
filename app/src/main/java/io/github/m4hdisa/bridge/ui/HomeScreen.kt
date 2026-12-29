@@ -240,6 +240,14 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
                 }
             }
         }
+        // How clean the exit's address looks (IpCheck), and "Next exit" through the public exits.
+        val report = model.ipReport?.takeIf { running && health.state != Health.State.Failed && it.ip == health.ip }
+        if (report != null || model.throughPool) {
+            Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (report != null) CleanLine(report)
+                if (model.throughPool) OutlineButton(stringResource(R.string.pool_next), { model.poolNext() }, Modifier.fillMaxWidth(), height = 34.dp)
+            }
+        }
         HorizontalDivider(color = Bridge.border)
         Meters(model, running)
     }

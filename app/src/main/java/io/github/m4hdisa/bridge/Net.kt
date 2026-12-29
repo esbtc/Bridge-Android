@@ -61,6 +61,29 @@ object Net {
         readResponse(s.inputStream)
     }
 
+    /**
+     * A GET of `url` (http or https) through a local SOCKS5 port with no password; null when nothing came within
+     * about `timeoutMs`. Plain http only for the few services that have no https on their free plan (ip-api.com);
+     * it goes through the tunnel as raw bytes, like every other app's traffic.
+     */
+    fun urlThroughSocks(port: Int, url: String, timeoutMs: Int = 10_000): Page? {
+        val u = URL(url)
+        val path = (u.path.ifEmpty { "/" }) + (u.query?.let { "?$it" } ?: "")
+        if (u.protocol == "https") return getThroughSocks(port, u.host, path, timeoutMs)
+        return try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                s.soTimeout = timeoutMs
+                socksConnect(s, u.host, if (u.port > 0) u.port else 80)
+                s.outputStream.write("GET $path HTTP/1.1\r\nHost: ${u.host}\r\nUser-Agent: $USER_AGENT\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".toByteArray())
+                s.outputStream.flush()
+                readResponse(s.inputStream)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** The status `host` answers with through a local SOCKS5 port with no password, or null when nothing came within about `timeoutMs` or its certificate isn't its own. */
     fun askThroughSocks(port: Int, host: String, path: String, timeoutMs: Int = 5_000): Int? = overSocks(port, host, timeoutMs) { s, left ->
         s.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 (Linux; Android 14) Bridge\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray())

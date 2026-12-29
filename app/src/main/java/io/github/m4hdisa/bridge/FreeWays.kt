@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 
@@ -136,7 +137,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
     private fun placesFile(kind: WayKind) = File(dir, "bridge-places-${kind.id}.json")
 
     /** The locations a network offered last; empty until it has been asked once. */
-    fun knownPlaces(kind: WayKind): List<FreePlace> = if (kind == WayKind.Browsec) browsecPlaces(Browsec.cached(context)) else runCatching { readPlaces(JSONArray(placesFile(kind).readText())) }.getOrDefault(emptyList())
+    fun knownPlaces(kind: WayKind): List<FreePlace> = if (kind == WayKind.Geph) gephPlaces() else if (kind == WayKind.Pool) ExitPool.places(context) else if (kind == WayKind.Browsec) browsecPlaces(Browsec.cached(context)) else runCatching { readPlaces(JSONArray(placesFile(kind).readText())) }.getOrDefault(emptyList())
 
     /** Browsec's countries with a free server, from its list. */
     private fun browsecPlaces(servers: List<Browsec.Server>): List<FreePlace> = Browsec.countries(servers).map { FreePlace(it, it, "") }
@@ -157,6 +158,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         if (kind == WayKind.Lantern) return findLanternPlaces()
         if (kind == WayKind.Proton) return runCatching { Proton.places(context) }.getOrElse { note("Proton VPN: no countries (${it.message})"); emptyList() }
         if (kind == WayKind.Browsec) return browsecPlaces(Browsec.fetch(context))
+        if (kind == WayKind.Geph) return findGephPlaces()
+        if (kind == WayKind.Pool) return ExitPool.places(context)
         val p = runFree(listOf(kind.id, "--locations", "--dir", dir.path), kind.id) { if (it.optString("type") == "locations") keepPlaces(kind, it) }
         Programs.pause(PLACES_MS) { Programs.exitCode(p) != null }
         // Its last line may still be on its way to the file.
@@ -507,6 +510,162 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         throw IOException(if (o.cancelled()) "cancelled" else "nothing passed through it${if (last.isNotEmpty()) " ($last)" else ""}")
     }
 
+    // ---------- Geph ----------
+
+    private val gephExe get() = File(libs, "libgeph.so")
+    private val gephDir get() = File(context.filesDir, "geph")
+
+    /** One newline-delimited JSON-RPC call on a geph5-client control socket; its result, or an IOException. */
+    private fun gephCall(path: String, timeoutMs: Int, method: String, vararg params: Any?): Any? {
+        val socket = android.net.LocalSocket()
+        try {
+            socket.connect(android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+            socket.soTimeout = timeoutMs
+            socket.outputStream.write((Geph.request(method, *params) + "\n").toByteArray())
+            socket.outputStream.flush()
+            val line = socket.inputStream.bufferedReader().readLine() ?: throw IOException("Geph's control socket closed")
+            return Geph.result(line)
+        } finally {
+            runCatching { socket.close() }
+        }
+    }
+
+    /** Starts geph5-client with `config`; inside another way (`through`) all of its connections go through that way's SOCKS port. */
+    private fun startGeph(config: JSONObject, name: String, through: Int?): Process {
+        gephDir.mkdirs()
+        val file = File(gephDir, "$name.json")
+        // Holds the account code; the app's own folder is private to it.
+        file.writeText(config.toString())
+        val env = buildMap {
+            put("RUST_LOG", "geph5_client=warn")
+            through?.let { put("GEPH_UPSTREAM_SOCKS5", "127.0.0.1:$it") }
+        }
+        val quiet = AtomicInteger()
+        return run(listOf(gephExe.path, "--config", file.path), env) { line ->
+            if (quiet.incrementAndGet() <= GEPH_LOG_LINES) note("[geph] ${line.take(300)}")
+        }
+    }
+
+    private fun waitForSocket(path: String, p: Process, ms: Long, o: Options) {
+        Programs.pause(ms) { File(path).exists() || Programs.exitCode(p) != null || o.cancelled() }
+        if (!File(path).exists()) throw IOException(if (o.cancelled()) "cancelled" else "Geph didn't start")
+    }
+
+    /**
+     * The account: the one kept, or a new free one, made with Geph's own proof of work on an engine that
+     * doesn't connect (dry run). The same engine asks for the list of exits. Inside another way both go through it.
+     */
+    private fun gephAccount(o: Options): String {
+        Geph.secret(context)?.let { return it }
+        note("Geph: making a free account (Geph's own proof of work, no e-mail or password)")
+        o.progress(R.string.progress_geph_account, "0%")
+        val ctl = File(gephDir, "reg-${GEPH_RUNS.incrementAndGet()}.sock").path
+        File(ctl).delete()
+        val p = startGeph(Geph.config(null, ctl, File(gephDir, "cache-reg.db").path, null, null, dryRun = true), "geph-reg", o.through)
+        try {
+            waitForSocket(ctl, p, 10_000, o)
+            val idx = gephCall(ctl, 60_000, "start_registration")
+            val until = System.currentTimeMillis() + GEPH_REGISTER_MS
+            var shown = -1
+            while (!o.cancelled() && System.currentTimeMillis() < until && Programs.exitCode(p) == null) {
+                val (progress, secret) = Geph.registration(runCatching { gephCall(ctl, 10_000, "poll_registration", idx) }.getOrNull())
+                if (secret != null) {
+                    Geph.keep(context, secret, own = false)
+                    note("Geph: free account made")
+                    runCatching { Geph.exits(gephCall(ctl, 30_000, "net_status")) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Geph.keepExits(context, it) }
+                    return secret
+                }
+                val pct = (progress * 100).toInt()
+                if (pct != shown) {
+                    shown = pct
+                    o.progress(R.string.progress_geph_account, "$pct%")
+                }
+                Thread.sleep(1_000)
+            }
+            throw IOException(if (o.cancelled()) "cancelled" else "Geph: making a free account didn't finish")
+        } finally {
+            runCatching { gephCall(ctl, 2_000, "stop") }
+            end(p)
+            File(ctl).delete()
+        }
+    }
+
+    /** Asks Geph for its exits (and whether the account is Plus) on an engine that doesn't connect. For the Servers page. */
+    fun findGephPlaces(): List<FreePlace> {
+        if (!gephExe.exists()) return emptyList()
+        val o = Options(cancelled = { false })
+        val secret = Geph.secret(context)
+        val ctl = File(gephDir, "list-${GEPH_RUNS.incrementAndGet()}.sock").path
+        File(ctl).delete()
+        val p = startGeph(Geph.config(null, ctl, File(gephDir, "cache-reg.db").path, secret, null, dryRun = true), "geph-list", null)
+        try {
+            waitForSocket(ctl, p, 10_000, o)
+            Geph.exits(gephCall(ctl, 30_000, "net_status")).takeIf { it.isNotEmpty() }?.let { Geph.keepExits(context, it) }
+            if (secret != null) runCatching { gephCall(ctl, 30_000, "broker_rpc", "get_user_info_by_cred", JSONArray().put(JSONObject().put("secret", secret))) }.getOrNull()?.let { Geph.keepPlus(context, Geph.isPlus(it)) }
+        } catch (e: IOException) {
+            note("Geph: no list of exits (${e.message})")
+        } finally {
+            runCatching { gephCall(ctl, 2_000, "stop") }
+            end(p)
+            File(ctl).delete()
+        }
+        return gephPlaces()
+    }
+
+    fun gephPlaces(): List<FreePlace> = Geph.countries(Geph.knownExits(context), Geph.plus(context)).map { FreePlace(it, it, "") }
+
+    /**
+     * Geph (see Geph): geph5-client as a local SOCKS port, with the account kept (a free one is made the first
+     * time). A country goes as chosen; with none, Auto takes the allowed country that answered quickest lately,
+     * or Geph's own choice when none was measured. Inside another way (`o.through`) every connection of Geph's
+     * goes through it. Connected once Geph says so and a real request passes; then that exit's latency is kept.
+     */
+    fun openGeph(location: String, o: Options): Opened {
+        if (!gephExe.exists()) throw IOException("this build has no Geph")
+        val secret = gephAccount(o)
+        if (o.cancelled()) throw IOException("cancelled")
+        val allowed = Geph.countries(Geph.knownExits(context), Geph.plus(context))
+        val country = location.ifEmpty { null } ?: Geph.pickAuto(allowed, Geph.latencies(context))
+        if (location.isEmpty() && country != null) note("Geph: Auto picks $country, whose exit answered quickest lately")
+        val port = Programs.freePort()
+        val ctl = File(gephDir, "run-${GEPH_RUNS.incrementAndGet()}.sock").path
+        File(ctl).delete()
+        // One cache an account: Geph hands out a few connect tokens a day, and a cold cache spends one each start.
+        val cache = File(gephDir, "cache-${Integer.toHexString(secret.hashCode())}${o.through?.let { "-in" } ?: ""}.db").path
+        note("Geph: connecting${country?.let { ", leaving from $it" } ?: ""}${o.through?.let { " through local SOCKS $it" } ?: ""}")
+        val p = startGeph(Geph.config(port, ctl, cache, secret, country, dryRun = false), "geph-run", o.through)
+        val until = System.currentTimeMillis() + if (o.through != null) GEPH_RELAYED_MS else GEPH_READY_MS
+        try {
+            waitForSocket(ctl, p, 10_000, o)
+            var exit: Geph.Exit? = null
+            while (!o.cancelled() && Programs.exitCode(p) == null && System.currentTimeMillis() < until) {
+                if (exit == null) exit = Geph.connectedExit(runCatching { gephCall(ctl, 5_000, "conn_info") }.getOrNull())
+                if (exit != null && Net.pingThroughSocks(port, 10_000)) {
+                    note("Geph: connected, leaving from ${exit.country}${exit.city.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""} (local SOCKS $port)")
+                    val ms = Net.pingsThroughSocks(port, 3, 10_000).sorted()
+                    if (ms.isNotEmpty() && exit.country.length == 2) Geph.keepLatency(context, exit.country, ms[ms.size / 2])
+                    // The list of exits, for the Servers page, once in a while.
+                    runCatching { Geph.exits(gephCall(ctl, 20_000, "net_status")) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Geph.keepExits(context, it) }
+                    return Opened(port, p) {
+                        runCatching { gephCall(ctl, 2_000, "stop") }
+                        end(p)
+                        File(ctl).delete()
+                    }
+                }
+                Thread.sleep(500)
+            }
+        } catch (e: IOException) {
+            end(p)
+            File(ctl).delete()
+            throw e
+        }
+        val ended = Programs.exitCode(p) != null
+        end(p)
+        File(ctl).delete()
+        if (o.cancelled()) throw IOException("cancelled")
+        throw IOException(if (ended) "Geph stopped" else "Geph did not connect within ${(if (o.through != null) GEPH_RELAYED_MS else GEPH_READY_MS) / 1000} s")
+    }
+
     // ---------- Tor ----------
 
     /** Straight to Tor, over obfs4 and webtunnel bridges that answered, and over its two ways that look like other traffic; `startsAt` is when each begins if none is known to work here. */
@@ -742,6 +901,13 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         private val BROWSEC_RUNS = java.util.concurrent.atomic.AtomicInteger()
         private const val LANTERN_PLACES_MS = 95_000L
 
+        /** Geph: connecting by itself and inside another way; making a free account (its proof of work); log lines kept a run. */
+        private const val GEPH_READY_MS = 90_000L
+        private const val GEPH_RELAYED_MS = 120_000L
+        private const val GEPH_REGISTER_MS = 6 * 60_000L
+        private const val GEPH_LOG_LINES = 40
+        private val GEPH_RUNS = java.util.concurrent.atomic.AtomicInteger()
+
         /** Tor with its own start, and inside another tunnel. */
         private const val TOR_READY_MS = 150_000L
         private const val TOR_INSIDE_MS = 90_000L
@@ -762,6 +928,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 WayKind.Lantern -> File(libs, "liblantern.so").exists()
                 WayKind.Proton -> File(libs, "libproton.so").exists()
                 WayKind.Browsec -> File(libs, "libxray.so").exists()
+                WayKind.Geph -> File(libs, "libgeph.so").exists()
+                WayKind.Pool -> File(libs, "libxray.so").exists()
                 WayKind.Warp -> WarpRunner.isAvailable(context)
                 WayKind.Psiphon -> WarpRunner.isAvailable(context) && File(libs, "libpsiphon.so").exists()
                 WayKind.Firefox -> FoxCore.isAvailable(context)

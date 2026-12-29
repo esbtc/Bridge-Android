@@ -70,7 +70,7 @@ class WaysTest {
         assertFalse(Ways.canNest(WayKind.Browsec, WayKind.Proton))
         assertFalse(Ways.canNest(WayKind.Browsec, WayKind.Browsec))
         // It goes inside every other way, TCP-only ones too, and TCP ways go inside it.
-        for (k in WayKind.entries.filter { it != WayKind.Browsec }) assertTrue("$k", Ways.canNest(k, WayKind.Browsec))
+        for (k in WayKind.entries.filter { it != WayKind.Browsec && it !in Ways.NEEDS_ENTRY }) assertTrue("$k", Ways.canNest(k, WayKind.Browsec))
         for (k in listOf(WayKind.Opera, WayKind.VeePN, WayKind.Tor, WayKind.Psiphon, WayKind.Lantern, WayKind.Warp)) assertTrue("$k", Ways.canNest(WayKind.Browsec, k))
         // Its own line first, then the relays Bulldozer may pick by itself; never picked as a relay by itself.
         assertEquals(listOf(null, WayKind.Warp, WayKind.Opera, WayKind.VeePN, WayKind.Tor), Ways.relayOrder(WayKind.Browsec))
@@ -92,9 +92,62 @@ class WaysTest {
     }
 
     @Test
+    fun `Geph needs TCP only, goes inside any way, and carries UDP so Proton VPN goes inside it`() {
+        assertEquals(WayKind.Geph, WayKind.of("geph"))
+        assertEquals("way:geph", Ways.idOf(WayKind.Geph))
+        assertTrue(WayKind.Geph in Ways.CARRIES_UDP)
+        assertFalse(WayKind.Geph in Ways.NEEDS_UDP)
+        assertFalse(WayKind.Geph in Ways.NEEDS_ACCOUNT)
+        assertFalse(WayKind.Geph in Ways.NEEDS_ENTRY)
+        for (k in WayKind.entries.filter { it != WayKind.Geph && it !in Ways.NEEDS_ENTRY }) assertTrue("$k", Ways.canNest(k, WayKind.Geph))
+        assertTrue(Ways.canNest(WayKind.Geph, WayKind.Proton))
+        assertTrue(Ways.canNest(WayKind.Geph, WayKind.Opera))
+        assertTrue(Ways.canNest(WayKind.Geph, WayKind.Pool))
+        assertFalse(Ways.canNest(WayKind.Geph, WayKind.Geph))
+        assertEquals(listOf(null, WayKind.Warp, WayKind.Opera, WayKind.VeePN, WayKind.Tor), Ways.relayOrder(WayKind.Geph))
+        assertTrue(WayKind.Geph in Ways.FREE)
+        assertTrue(WayKind.Geph in Ways.autoOrder(null))
+        assertEquals(WayKind.Proton, Ways.autoOrder(null).last())
+        val all = Ways.toTest(WayKind.entries)
+        assertTrue(listOf(Hop(WayKind.Geph)) in all)
+        assertTrue(listOf(Hop(WayKind.Warp), Hop(WayKind.Geph)) in all)
+        assertTrue(listOf(Hop(WayKind.Geph), Hop(WayKind.Proton)) in all)
+        // Proton VPN picked inside Geph: Geph stays, it carries UDP.
+        assertEquals(listOf(Hop(WayKind.Geph), Hop(WayKind.Proton)), Ways.pickInChain(listOf(Hop(WayKind.Geph), Hop(WayKind.Tor)), 1, WayKind.Proton))
+    }
+
+    @Test
+    fun `the public exits are only ever inside another way, never from the own line, never around one`() {
+        assertEquals(WayKind.Pool, WayKind.of("pool"))
+        assertEquals("way:pool", Ways.idOf(WayKind.Pool))
+        assertTrue(WayKind.Pool in Ways.NEEDS_ENTRY)
+        assertFalse(WayKind.Pool in Ways.CARRIES_UDP)
+        assertFalse(WayKind.Pool in Ways.autoOrder(null))
+        assertTrue(WayKind.Pool in Ways.FREE)
+        for (k in WayKind.entries) assertFalse("$k", Ways.canNest(WayKind.Pool, k))
+        for (k in WayKind.entries.filter { it != WayKind.Pool }) assertTrue("$k", Ways.canNest(k, WayKind.Pool))
+        // Never the phone's own line: WARP first.
+        assertEquals(listOf(WayKind.Warp, WayKind.Opera, WayKind.VeePN, WayKind.Tor), Ways.relayOrder(WayKind.Pool))
+        assertEquals(WayKind.Warp, Ways.relayOrder(WayKind.Pool, dead = Ways.Past(null)).first())
+        for (kind in WayKind.entries) assertTrue(WayKind.Pool !in Ways.relayOrder(kind))
+        val all = Ways.toTest(WayKind.entries)
+        assertFalse(listOf(Hop(WayKind.Pool)) in all)
+        assertEquals(listOf(listOf(Hop(WayKind.Warp), Hop(WayKind.Pool))), all.filter { WayKind.Pool in it.map { h -> h.kind } })
+        // Picked as the relay, it becomes the tunnel; picked as the tunnel, the relay stays.
+        val chain = listOf(Hop(WayKind.Opera, "EU"), Hop(WayKind.Warp))
+        assertEquals(listOf(Hop(WayKind.Opera, "EU"), Hop(WayKind.Pool)), Ways.pickInChain(chain, 0, WayKind.Pool))
+        assertEquals(listOf(Hop(WayKind.Opera, "EU"), Hop(WayKind.Pool)), Ways.pickInChain(chain, 1, WayKind.Pool))
+        // The same network as the relay around it: a way that fits takes its place.
+        val inPool = listOf(Hop(WayKind.Warp), Hop(WayKind.Pool, "DE"))
+        Ways.pickInChain(inPool, 1, WayKind.Warp).let { assertTrue("$it", Ways.canNest(it[0].kind, it[1].kind)) }
+        for (k in WayKind.entries) for (i in 0..1) Ways.pickInChain(inPool, i, k).let { assertTrue("$k at $i: $it", Ways.canNest(it[0].kind, it[1].kind)) }
+    }
+
+    @Test
     fun `the full test tries each alone, then the good combinations`() {
         val all = Ways.toTest(WayKind.entries)
-        assertEquals(WayKind.entries.size, all.count { it.size == 1 })
+        // Every way alone but the public exits, which never go from the phone's own line.
+        assertEquals(WayKind.entries.size - Ways.NEEDS_ENTRY.size, all.count { it.size == 1 })
         assertEquals(Ways.PRESETS.toSet(), all.filter { it.size == 2 }.take(Ways.PRESETS.size).map { it[0].kind to it[1].kind }.toSet())
         assertTrue(all.none { it.size == 2 && (it[0].kind == it[1].kind || it[0].kind == WayKind.VpnGate) })
         // Lantern alone and inside WARP only: each try spends its daily allowance.

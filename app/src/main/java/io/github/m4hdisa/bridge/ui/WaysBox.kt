@@ -142,6 +142,8 @@ private fun lineOf(kind: WayKind) = when (kind) {
     WayKind.Lantern -> R.string.way_lantern
     WayKind.Proton -> R.string.way_proton
     WayKind.Browsec -> R.string.way_browsec
+    WayKind.Geph -> R.string.way_geph
+    WayKind.Pool -> R.string.way_pool
     else -> R.string.way_tor
 }
 
@@ -154,6 +156,8 @@ private fun moreOf(kind: WayKind) = when (kind) {
     WayKind.Lantern -> R.string.way_lantern_more
     WayKind.Proton -> R.string.way_proton_more
     WayKind.Browsec -> R.string.way_browsec_more
+    WayKind.Geph -> R.string.way_geph_more
+    WayKind.Pool -> R.string.way_pool_more
     else -> R.string.way_tor_more
 }
 
@@ -191,9 +195,11 @@ internal fun WayDetails(model: AppModel, kind: WayKind, onPick: (WayPick) -> Uni
         Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(lineOf(kind)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 4.dp))
             if (kind == WayKind.Proton) ProtonAccount(model)
+            if (kind == WayKind.Geph) GephAccount(model)
+            if (kind == WayKind.Pool) PoolNow(model)
             if (kind !in Ways.NEEDS_ACCOUNT || usable(model, kind)) ChoiceRow(stringResource(R.string.way_location), placeOption(model, kind, model.placeOf(kind))) { onPick(WayPick.Place(kind)) }
             AdvancedPart(model, kind, onPick)
-            val udp = if (kind == WayKind.Psiphon || kind == WayKind.VpnGate || kind == WayKind.Proton) "" else " " + stringResource(R.string.way_no_udp)
+            val udp = if (kind == WayKind.Psiphon || kind == WayKind.VpnGate || kind == WayKind.Proton || kind == WayKind.Geph) "" else " " + stringResource(R.string.way_no_udp)
             Text(stringResource(moreOf(kind)) + udp, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
             if (kind == WayKind.Tor) TorBridges(model)
         }
@@ -276,6 +282,84 @@ internal fun RelayRow(model: AppModel, kind: WayKind, onPick: (WayPick) -> Unit)
         },
         server?.name ?: chosen?.label ?: stringResource(if (relay.none) R.string.way_relay_none else R.string.way_relay_auto),
     ) { onPick(WayPick.RelayFor(kind)) }
+}
+
+/**
+ * Geph's account: the free one Bulldozer makes by itself (no e-mail or password), or the user's own account
+ * code typed in; and forgetting it. The code stays in the app's private settings.
+ */
+@Composable
+private fun GephAccount(model: AppModel) {
+    val note = MaterialTheme.typography.bodySmall
+    Text(
+        stringResource(if (!model.gephAccount) R.string.geph_account_none else if (model.gephOwn) R.string.geph_account_own else R.string.geph_account_free),
+        style = note,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    var code by rememberSaveable { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val field = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, color = Bridge.foreground)
+    fun use() {
+        wrong = !model.gephUseCode(code)
+        if (!wrong) code = ""
+    }
+    OutlinedTextField(
+        code, { code = it.take(80); wrong = false }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.geph_code)) }, textStyle = field, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { use() }),
+    )
+    if (wrong) Text(stringResource(R.string.geph_code_wrong), style = note, color = Bridge.warning, modifier = Modifier.padding(horizontal = 4.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton(stringResource(R.string.geph_code_use), { use() }, Modifier.weight(1f), enabled = code.isNotBlank(), height = 36.dp)
+        if (model.gephAccount) OutlineButton(stringResource(R.string.geph_forget), { model.gephForget() }, Modifier.weight(1f), height = 36.dp)
+    }
+}
+
+/** The public exits now: the exit in use, how clean its address looks, and "Next exit". */
+@Composable
+private fun PoolNow(model: AppModel) {
+    val report = model.ipReport?.takeIf { model.throughPool && it.ip == model.health.ip }
+    if (report != null) CleanLine(report)
+    if (model.throughPool) OutlineButton(stringResource(R.string.pool_next), { model.poolNext() }, Modifier.fillMaxWidth(), height = 36.dp)
+}
+
+/** One line on how clean an exit's address looks: its score and risk, then where it is and whose it is. */
+@Composable
+internal fun CleanLine(report: io.github.m4hdisa.bridge.IpCheck.Report, modifier: Modifier = Modifier) {
+    val score = report.score
+    val risk = report.risk
+    val color = when (risk) {
+        io.github.m4hdisa.bridge.IpCheck.Risk.Low -> Bridge.success
+        io.github.m4hdisa.bridge.IpCheck.Risk.Medium -> Bridge.warning
+        io.github.m4hdisa.bridge.IpCheck.Risk.High -> Bridge.destructive
+        null -> Bridge.mutedForeground
+    }
+    val riskText = stringResource(
+        when (risk) {
+            io.github.m4hdisa.bridge.IpCheck.Risk.Low -> R.string.ip_risk_low
+            io.github.m4hdisa.bridge.IpCheck.Risk.Medium -> R.string.ip_risk_medium
+            io.github.m4hdisa.bridge.IpCheck.Risk.High -> R.string.ip_risk_high
+            null -> R.string.ip_risk_unknown
+        },
+    )
+    val flags = buildList {
+        if (report.hosting == true) add(stringResource(R.string.ip_flag_hosting))
+        if (report.proxy == true || report.vpn == true) add(stringResource(R.string.ip_flag_proxy))
+        if (report.tor == true) add("Tor")
+        if (report.mobile == true) add(stringResource(R.string.ip_flag_mobile))
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Text(
+            stringResource(R.string.ip_clean_title, score?.toString() ?: "?", riskText) + if (flags.isNotEmpty()) " · " + flags.joinToString(", ") else "",
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val where = listOfNotNull(report.country, report.city, report.org, report.asn).joinToString(" · ")
+        if (where.isNotEmpty()) Text("⁦$where⁩", style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Signing in to Proton VPN with the user's own account; the password goes to Proton's sign-in once and isn't kept. */

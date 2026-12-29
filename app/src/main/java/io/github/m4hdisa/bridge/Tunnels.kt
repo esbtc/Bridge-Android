@@ -62,6 +62,9 @@ class Tunnels(private val context: Context, private val log: File, private val a
             WayKind.Lantern -> free.openLantern(hop.location, o)
             WayKind.Proton -> free.openProton(hop.location, o)
             WayKind.Browsec -> free.openBrowsec(hop.location, o)
+            WayKind.Geph -> free.openGeph(hop.location, o)
+            // Never from the phone's own line (Ways.NEEDS_ENTRY).
+            WayKind.Pool -> ExitPool(context, ::note).let { pool -> pool.open(hop.location, through ?: throw IOException("the public exits only go inside another way"), o) }
             WayKind.Firefox -> FoxCore.get(context).let { core -> Opened(core.connect(hop.location, through) { halt() }) { core.disconnect() } }
             WayKind.Psiphon -> runner().openPsiphon(hop.location, through, listOfNotNull(apart, inside?.id).joinToString("-").ifEmpty { null }, halt)
             WayKind.Warp -> if (through != null) runner().openInside(through, halt) else runner().openApart(halt)
@@ -90,6 +93,8 @@ class Tunnels(private val context: Context, private val log: File, private val a
             relay.kind != null && Ways.canNest(relay.kind, hops[0].kind) -> nested(listOf(Hop(relay.kind, relay.location)) + inside(hops[0]), true)
             hops.size > 1 -> nested(hops, false)
             kind == WayKind.Warp -> warp(store.warpLocation, relay.none, onDied)
+            // The public exits never go straight: inside WARP first, then the other ways that can carry them.
+            kind in Ways.NEEDS_ENTRY -> relayed(hops[0], skipOwn = true)
             kind in Ways.STRAIGHT_UNLESS_CHOSEN || relay.none -> nested(hops, false)
             else -> relayed(hops[0])
         }
@@ -263,7 +268,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
             running += one
             val slow = hop.kind == WayKind.Tor || relay == WayKind.Tor
             val helped = relay == null && last?.kind != null
-            val patience = if (hop.kind == WayKind.Firefox) Long.MAX_VALUE / 2_000_000 else if (helped) (if (slow) 12_000L else 8_000L) else if (slow) 20_000L else 12_000L
+            val patience = if (hop.kind == WayKind.Firefox) Long.MAX_VALUE / 2_000_000 else if (hop.kind in Ways.NEEDS_ENTRY || hop.kind == WayKind.Geph) 60_000L else if (helped) (if (slow) 12_000L else 8_000L) else if (slow) 20_000L else 12_000L
             Programs.pause(patience) { halt() || !one.isAlive }
         }
         while (!halt() && running.any { it.isAlive }) Thread.sleep(100)

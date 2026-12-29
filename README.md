@@ -4,7 +4,8 @@
 > (paste or pick the `.conf` on the Servers page) and AmneziaVPN `vpn://` keys: a self-hosted key from AmneziaVPN's
 > "Share", or an Amnezia Free key from Amnezia's Telegram bot (such as @amnezia_free_iran_bot), for which Bulldozer makes
 > its own WireGuard key and asks Amnezia's API for the config, as the AmneziaVPN app does. It installs beside Bridge as
-> its own app (`io.github.esbtc.bulldozer`).
+> its own app (`io.github.esbtc.bulldozer`). It also has Geph (a free account made by itself, or your own account code)
+> and a pool of public exits behind WARP whose addresses are ranked by an IP cleanness score (hosting/proxy flags).
 > The rest of this page is Bridge's own README.
 
 <div align="center">
@@ -220,6 +221,8 @@ The APK includes these programs, all unmodified; their licenses are in it. Bridg
 - [radiance](https://github.com/getlantern/radiance), Lantern's own client core (GPL-3.0), built with a small main of Bridge's own (`native/lantern`, `.github/get-lantern.sh`), runs Lantern. Bridge is not made or endorsed by Lantern.
 - Proton VPN, with the user's own Proton account: Bridge's own client (`native/proton`) signs in with [go-srp](https://github.com/ProtonMail/go-srp) (MIT) and connects with [wireguard-go](https://git.zx2c4.com/wireguard-go) (MIT), as Proton's own apps ([ProtonVPN](https://github.com/ProtonVPN), GPL-3.0) do. Bridge is not made or endorsed by Proton.
 - Browsec's free servers, with no account: Bulldozer's own code (`Browsec.kt`) reads Browsec's public server list and reaches its free servers as HTTPS proxies (HTTP CONNECT over TLS) through the unmodified Xray above; TCP only. Browsec is a trademark of its owner; Bulldozer is not made or endorsed by Browsec.
+- [geph5-client](https://github.com/geph-official/geph5), Geph's own client (MPL-2.0), built from its public source with a small change of Bulldozer's (`native/geph`, `.github/get-geph.sh`: an upstream SOCKS5 so it can run inside another way), runs Geph with a free account it makes itself (no e-mail or password) or the user's own account code. Geph is a trademark of its owners; Bulldozer is not made or endorsed by the Geph project.
+- Public exits: Bulldozer's own code (`ExitPool.kt`) fetches the public list of free Xray configs gathered by [xray-Config-Collector](https://github.com/justVisiting992/xray-Config-Collector) and uses them as the exit, only ever inside WARP or another way, ranked by an IP cleanness score from ip-api.com, ipapi.is and proxycheck.io (`IpCheck.kt`). The idea of a public exit pool behind WARP comes from [WayOut](https://github.com/justVisiting992/WayOut) (AGPL-3.0); none of its code is used.
 - [Tor](https://gitlab.torproject.org/tpo/core/tor) and [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird), from the Tor Project's Tor Expert Bundle.
 
 Bridge's own programs in `native/` reach Opera's, VeePN's, 1VPN's and VPN Gate's free services (built on [gVisor](https://gvisor.dev), Apache-2.0) and hide WARP's server name. Bridge is not made, sponsored or endorsed by Opera, VeePN, 1VPN, the VPN Gate project or the Tor Project.

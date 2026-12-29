@@ -67,6 +67,9 @@ data class Health(
     val exit: Exit? get() = if (ip != null && country != null) Exit(ip, country, city, at) else null
 }
 
+/** How long a check of an exit's address (IpCheck) is used again for the same address. */
+private const val IP_REPORT_FRESH_MS = 6 * 60 * 60 * 1000L
+
 /** How often Bridge looks for an update by itself, and how long "Later" lasts. */
 private const val UPDATE_CHECK_EVERY = 6 * 60 * 60 * 1000L
 private const val UPDATE_ASK_AGAIN = 3 * 24 * 60 * 60 * 1000L
@@ -284,7 +287,7 @@ class AppModel(context: Context) {
         work.execute {
             val last = WayTester(app, waysLog) {}.last()
             val bridges = runCatching { freeWays.ownBridges }.getOrDefault(emptyList())
-            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton, WayKind.Browsec).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
+            val known = listOf(WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate, WayKind.Lantern, WayKind.Proton, WayKind.Browsec, WayKind.Geph, WayKind.Pool).associateWith { freeWays.knownPlaces(it) }.filterValues { it.isNotEmpty() }
             ui {
                 if (wayTest == null) wayTest = last
                 torBridges = bridges
@@ -850,6 +853,8 @@ class AppModel(context: Context) {
                             else -> health
                         }
                         if (moved) servers = store.servers
+                        // How clean the exit's address looks, once an address.
+                        if (health.ip != null && ipReport?.ip != health.ip) checkIp()
                     }
                 }
                 val every = if (visible) HEALTH_EVERY_MS else HEALTH_HIDDEN_EVERY_MS
@@ -1090,7 +1095,7 @@ class AppModel(context: Context) {
 
     /** Asks VeePN, VPN Gate or Lantern for its locations, when they aren't known yet. */
     fun findPlaces(kind: WayKind) {
-        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton && kind != WayKind.Browsec || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
+        if (kind != WayKind.VeePN && kind != WayKind.OneVPN && kind != WayKind.VpnGate && kind != WayKind.Lantern && kind != WayKind.Proton && kind != WayKind.Browsec && kind != WayKind.Geph && kind != WayKind.Pool || offered[kind]?.isNotEmpty() == true || kind in findingPlaces) return
         if (kind == WayKind.Proton && protonUser == null) return
         findingPlaces = findingPlaces + kind
         work.execute {
@@ -1098,6 +1103,86 @@ class AppModel(context: Context) {
             ui {
                 findingPlaces = findingPlaces - kind
                 if (found.isNotEmpty()) offered = offered + (kind to found)
+            }
+        }
+    }
+
+    // ---------- Geph ----------
+
+    /** Whether a Geph account is kept, and whether it is one the user typed in. */
+    var gephAccount by mutableStateOf(Geph.secret(app) != null)
+        private set
+    var gephOwn by mutableStateOf(Geph.ownAccount(app))
+        private set
+
+    /** Uses the user's own Geph account code instead of the free one Bulldozer made; false when it isn't one. */
+    fun gephUseCode(text: String): Boolean {
+        val code = Geph.cleanCode(text) ?: return false
+        Geph.keep(app, code, own = true)
+        gephAccount = true
+        gephOwn = true
+        offered = offered - WayKind.Geph
+        findPlaces(WayKind.Geph)
+        wayChanged(WayKind.Geph)
+        return true
+    }
+
+    /** Forgets the Geph account; the next connection makes a new free one. */
+    fun gephForget() {
+        Geph.forget(app)
+        gephAccount = false
+        gephOwn = false
+        wayChanged(WayKind.Geph)
+    }
+
+    // ---------- the public exits and how clean an exit is ----------
+
+    /** How clean the address traffic leaves from looks (IpCheck), for the exit in use; null until it was checked. */
+    var ipReport by mutableStateOf<IpCheck.Report?>(null)
+        private set
+    var ipChecking by mutableStateOf(false)
+        private set
+    private val ipReports = java.util.concurrent.ConcurrentHashMap<String, IpCheck.Report>()
+    private var ipAsked: String? = null
+
+    /** Asks the lookup services about the exit's address, through the VPN, once an address (or again on `force`). */
+    fun checkIp(force: Boolean = false) {
+        val session = VpnState.session ?: return
+        if (ipChecking) return
+        val ip = health.ip
+        // Once an address, unless asked again.
+        if (!force && ip != null && ip == ipAsked) return
+        ipAsked = ip
+        val known = ip?.let { ipReports[it] }?.takeIf { !force && System.currentTimeMillis() - it.at < IP_REPORT_FRESH_MS }
+        if (known != null) {
+            ipReport = known
+            return
+        }
+        ipChecking = true
+        work.execute {
+            val report = runCatching { IpCheck.check({ url -> runCatching { Net.through(session.proxy, url, 10_000) }.getOrNull()?.takeIf { it.ok }?.body }) }.getOrNull()
+            report?.let { ipReports[it.ip] = it }
+            ui {
+                ipChecking = false
+                if (report != null) ipReport = report
+            }
+        }
+    }
+
+    init {
+        // The public exits moved to another exit by themselves (the one in use stalled): its address is asked again.
+        ExitPool.changed = { ui { if (running) checkNow() } }
+    }
+
+    /** Whether the connection goes through the public exits now; then "Next exit" can be offered. */
+    val throughPool: Boolean get() = running && (VpnState.session?.hops?.lastOrNull()?.kind == WayKind.Pool)
+
+    /** "Next exit": the public exits move to their next ready exit, and the new one's address is checked. */
+    fun poolNext() {
+        work.execute {
+            if (ExitPool.nextExit()) ui {
+                ipReport = null
+                checkNow()
             }
         }
     }

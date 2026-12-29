@@ -131,6 +131,18 @@ fun WayMark(kind: WayKind, size: Dp = 22.dp) {
                 }
                 drawPath(v, Color.White, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
+            // Bulldozer's own simple marks, not Geph's logo; the public exits a ring of dots.
+            WayKind.Geph -> Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF1F6FEB)), contentAlignment = Alignment.Center) {
+                Text("G", fontSize = (size.value * 0.6f).sp, lineHeight = (size.value * 0.7f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            WayKind.Pool -> Canvas(Modifier.size(size)) {
+                val u = this.size.width / 24
+                drawCircle(Color(0xFFE8A33D), radius = 11 * u, style = Stroke(2 * u))
+                for (i in 0 until 6) {
+                    val a = Math.toRadians(i * 60.0)
+                    drawCircle(Color(0xFFE8A33D), radius = 2 * u, center = Offset((12 + 6 * Math.cos(a)).toFloat() * u, (12 + 6 * Math.sin(a)).toFloat() * u))
+                }
+            }
             // Bulldozer's own simple mark, not Browsec's logo.
             WayKind.Browsec -> Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF2FA66A)), contentAlignment = Alignment.Center) {
                 Text("B", fontSize = (size.value * 0.6f).sp, lineHeight = (size.value * 0.7f).sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -168,6 +180,14 @@ fun placesOf(model: AppModel, kind: WayKind): List<PlaceOption> {
         WayKind.Proton -> listOf(fastest) + model.offered[kind].orEmpty().map { it.code }.distinct().map { PlaceOption(it, it, countryName(it)) }
         // Until Browsec's list has come once, the countries its free servers were in.
         WayKind.Browsec -> listOf(fastest) + (model.offered[kind]?.map { it.code }?.distinct()?.ifEmpty { null } ?: Ways.BROWSEC_COUNTRIES.takeIf { kind !in model.findingPlaces }.orEmpty()).map {
+            PlaceOption(it, it, countryName(it))
+        }
+        // Geph: a free account's exits only (its list once it has come); Fastest is the one that answered quickest lately.
+        WayKind.Geph -> listOf(fastest) + (model.offered[kind]?.map { it.code }?.distinct()?.ifEmpty { null } ?: Ways.GEPH_COUNTRIES.takeIf { kind !in model.findingPlaces }.orEmpty()).map {
+            PlaceOption(it, it, countryName(it))
+        }
+        // The public exits: any country, or one the exit is proved to be in.
+        WayKind.Pool -> listOf(any) + (model.offered[kind]?.map { it.code }?.distinct()?.ifEmpty { null } ?: Ways.POOL_COUNTRIES).map {
             PlaceOption(it, it, countryName(it))
         }
         WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate -> listOf(fastest) + model.offered[kind].orEmpty().distinctBy { it.code }.map { p ->
@@ -315,7 +335,8 @@ private fun Relays(model: AppModel, kind: WayKind, onPick: (WayPick?) -> Unit) {
             }
         }
         if (auto) item { PickRow(now.auto, { Icon(Icons.Sparkles, null, Modifier.size(20.dp), tint = Bridge.brand) }, stringResource(R.string.way_relay_auto), stringResource(R.string.way_relay_auto_hint)) { choose(Relay.AUTO) } }
-        item { PickRow(now.none || !auto && now.auto, { DirectionalIcon(Icons.ArrowRight, null, Modifier.size(20.dp)) }, stringResource(R.string.way_relay_none), stringResource(R.string.way_relay_none_hint)) { choose(Relay.NONE) } }
+        // The public exits never go from the phone's own line.
+        if (kind !in Ways.NEEDS_ENTRY) item { PickRow(now.none || !auto && now.auto, { DirectionalIcon(Icons.ArrowRight, null, Modifier.size(20.dp)) }, stringResource(R.string.way_relay_none), stringResource(R.string.way_relay_none_hint)) { choose(Relay.NONE) } }
         items(model.ways.filter { Ways.canNest(it, kind) }) { k ->
             PickRow(now.kind == k, { WayMark(k) }, k.label, networkLine(model, k), enabled = usable(model, k)) { choose(Relay(k, location = if (now.kind == k) now.location else "")) }
         }
