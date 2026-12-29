@@ -644,4 +644,17 @@
     <string name="fav_details">IP %1$s · quality %2$s · %3$s</string>
     <string name="fav_pinned_now">On your starred exit. Next exit leaves it.</string>
     <string name="protection_group">Protection and sounds</string>
+    <string name="ipchecking_open">Check on ipcheck.ing</string>
+    <string name="ipchecking_through">Through the tunnel · exit %1$s</string>
+    <string name="ipchecking_through_any">Through the tunnel</string>
+    <string name="ipchecking_quota">Each check uses your own free monthly quota on ipcheck.ing. Sign in on the page once and you stay signed in here.</string>
+    <string name="ipchecking_google">Google may refuse to sign in inside apps. If it does, sign in with your email instead.</string>
+    <string name="ipchecking_not_connected">Connect first: ipcheck.ing only opens through the tunnel, so it never sees your real address.</string>
+    <string name="ipchecking_webview_old">This phone\'s Android System WebView is too old to send the page through the tunnel safely. Update Android System WebView (or Chrome) and try again.</string>
+    <string name="ipchecking_lost">The connection dropped or changed, so the page was stopped. Close it and open it again.</string>
+    <string name="ipchecking_error">The page didn\'t load through the tunnel: %1$s</string>
+    <string name="ipchecking_sees">ipcheck.ing sees the exit address %1$s</string>
+    <string name="ipchecking_read">Read from the page: IP Quality %1$d/100</string>
+    <string name="ipchecking_score">ipcheck.ing: %1$d/100 (checked %2$s)</string>
+    <string name="ipchecking_reload">Reload</string>
 </resources>

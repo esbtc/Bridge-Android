@@ -34,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -256,9 +258,29 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
         val report = model.ipReport?.takeIf { running && health.state != Health.State.Failed && (it.ip == health.ip || model.ipReportFor == health.ip) }
         // The star: keeps the exit in use (see Favorite); read again as the exit changes.
         val fav = if (running && health.ip != null) model.favoriteNow() else null
-        if (report != null || model.throughPool || fav != null) {
+        // ipcheck.ing itself, opened through the tunnel, and its own score once read off its page (see IpCheckingScreen).
+        val canCheckSite = running && health.state != Health.State.Failed
+        var siteOpen by rememberSaveable { mutableStateOf(false) }
+        val siteScore = health.ip?.let { model.ipcheckingScores[it] }?.takeIf { canCheckSite }
+        if (report != null || model.throughPool || fav != null || canCheckSite) {
             Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (report != null) CleanLine(report)
+                if (siteScore != null) {
+                    val at = android.text.format.DateFormat.format("HH:mm", siteScore.at).toString()
+                    Text(
+                        stringResource(R.string.ipchecking_score, siteScore.score, at),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = when (siteScore.score) {
+                            in 70..100 -> Bridge.success
+                            in 40..69 -> Bridge.warning
+                            else -> Bridge.destructive
+                        },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (canCheckSite) OutlineButton(stringResource(R.string.ipchecking_open), { siteOpen = true }, Modifier.fillMaxWidth(), icon = Icons.Globe, height = 34.dp)
                 if (model.throughPool || fav != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (fav != null) {
@@ -279,6 +301,10 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
         }
         HorizontalDivider(color = Bridge.border)
         Meters(model, running)
+        if (siteOpen) {
+            val exitIp = health.ip
+            IpCheckingScreen(exitIp, { ip, score -> model.noteIpcheckingScore(ip, score) }, { siteOpen = false })
+        }
     }
 }
 

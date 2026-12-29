@@ -206,6 +206,8 @@
 - برای Tor: برنامه‌های [Tor](https://gitlab.torproject.org/tpo/core/tor) و [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) از پروژه‌ی Tor.
 - برای Opera، VeePN و VPN Gate: برنامه‌ی خود Bridge در پوشه‌ی `native/`، ساخته‌شده روی [gVisor](https://gvisor.dev) (Apache-2.0). این برنامه ساخته یا تأییدشده‌ی Opera، VeePN، پروژه‌ی VPN Gate یا پروژه‌ی Tor نیست.
 
+- بررسی در ipcheck.ing: دکمه‌ای در صفحه‌ی اصلی، خود سایت [ipcheck.ing](https://ipcheck.ing) را در یک WebView داخل برنامه باز می‌کند که ترافیکش از راه تونلِ روشن می‌رود (پراکسی WebView روی پورت محلیِ رمزدار خود اتصال در sing-box گذاشته می‌شود و WebRTC در صفحه خاموش است، چون پراکسی را دور می‌زند). خودتان یک بار در صفحه وارد حسابتان می‌شوید؛ هر بررسی از سهمیه‌ی رایگان خود شما در ipcheck.ing کم می‌کند و بولدوزر هیچ‌وقت در پس‌زمینه سراغ ipcheck.ing نمی‌رود. وقتی صفحه «IP Quality N/100» را نشان دهد، بولدوزر همان متن را می‌خواند و برای همان آدرس خروجی در صفحه‌ی اصلی نشان می‌دهد. کد خود بولدوزر است؛ از کد MyIP استفاده نشده.
+
 فهرست کامل (نقشه، QR، فونت‌ها و آیکون‌ها) در [README انگلیسی](README.md#third-party-software) هست.
 
 ## مجوز

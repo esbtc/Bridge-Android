@@ -1166,6 +1166,17 @@ class AppModel(context: Context) {
     var ipReportFor by mutableStateOf<String?>(null)
         private set
 
+    /** ipcheck.ing's own score for an exit address and when it was read, from its page the user opened in Bulldozer (see IpChecking). */
+    class SiteScore(val score: Int, val at: Long)
+
+    /** By exit address; only ever filled while the user has ipcheck.ing open, never asked in the background (its quota is the user's). */
+    val ipcheckingScores = androidx.compose.runtime.mutableStateMapOf<String, SiteScore>()
+
+    /** The screen reports a score once per page it loaded (and again if the page shows another one). */
+    fun noteIpcheckingScore(ip: String, score: Int) {
+        ipcheckingScores[ip] = SiteScore(score, System.currentTimeMillis())
+    }
+
     /** Free keys for the IP quality check (ipapi.is, IPQS, Scamalytics, IP2Location.io), from Settings. */
     var ipKeys by mutableStateOf(store.ipKeys)
         private set

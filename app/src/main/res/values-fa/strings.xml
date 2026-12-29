@@ -639,4 +639,17 @@
     <string name="fav_details">آی‌پی %1$s · کیفیت %2$s · %3$s</string>
     <string name="fav_pinned_now">روی خروجی ستاره‌دار شما هستید. «خروجی بعدی» آن را رها می‌کند.</string>
     <string name="protection_group">محافظت و صدا</string>
+    <string name="ipchecking_open">بررسی در ipcheck.ing</string>
+    <string name="ipchecking_through">از راه تونل · خروجی %1$s</string>
+    <string name="ipchecking_through_any">از راه تونل</string>
+    <string name="ipchecking_quota">هر بررسی از سهمیه‌ی رایگان ماهانه‌ی خود شما در ipcheck.ing کم می‌کند. یک بار در همین صفحه وارد حسابتان شوید؛ این‌جا واردشده می‌مانید.</string>
+    <string name="ipchecking_google">ممکن است گوگل ورود در داخل برنامه‌ها را نپذیرد. در این صورت با ایمیل وارد شوید.</string>
+    <string name="ipchecking_not_connected">اول وصل شوید: ipcheck.ing فقط از راه تونل باز می‌شود تا هرگز آدرس واقعی شما را نبیند.</string>
+    <string name="ipchecking_webview_old">WebView اندروید این گوشی قدیمی‌تر از آن است که صفحه را با اطمینان از راه تونل بفرستد. Android System WebView (یا Chrome) را به‌روز کنید و دوباره امتحان کنید.</string>
+    <string name="ipchecking_lost">اتصال قطع شد یا عوض شد، برای همین صفحه متوقف شد. آن را ببندید و دوباره باز کنید.</string>
+    <string name="ipchecking_error">صفحه از راه تونل باز نشد: %1$s</string>
+    <string name="ipchecking_sees">ipcheck.ing آدرس خروجی %1$s را می‌بیند</string>
+    <string name="ipchecking_read">خوانده‌شده از صفحه: کیفیت آی‌پی %1$d/100</string>
+    <string name="ipchecking_score">ipcheck.ing: %1$d/100 (بررسی در %2$s)</string>
+    <string name="ipchecking_reload">بارگذاری دوباره</string>
 </resources>

@@ -48,6 +48,14 @@ object Icons {
     val Cloud: ImageVector by lazy { stroke("cloud", "M 17.5 19H 9a 7 7 0 1 1 6.71 -9h 1.79a 4.5 4.5 0 1 1 0 9Z") }
     val Waypoints: ImageVector by lazy { stroke("waypoints", "m 10.586 5.414 -5.172 5.172", "m 18.586 13.414 -5.172 5.172", "M 6 12h 12", "M 10 20a 2 2 0 1 0 4 0a 2 2 0 1 0 -4 0", "M 10 4a 2 2 0 1 0 4 0a 2 2 0 1 0 -4 0", "M 18 12a 2 2 0 1 0 4 0a 2 2 0 1 0 -4 0", "M 2 12a 2 2 0 1 0 4 0a 2 2 0 1 0 -4 0") }
     val Ban: ImageVector by lazy { stroke("ban", "M 2 12a 10 10 0 1 0 20 0a 10 10 0 1 0 -20 0", "M 4.929 4.929 19.07 19.071") }
+    /** Back: points the other way in Persian (right to left), as the screen does. */
+    val ArrowLeft: ImageVector by lazy {
+        ImageVector.Builder("arrow-left", 24.dp, 24.dp, 24f, 24f, autoMirror = true).apply {
+            for (d in listOf("m 12 19 -7 -7 7 -7", "M 19 12H 5")) {
+                addPath(addPathNodes(d), stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            }
+        }.build()
+    }
     val ArrowRight: ImageVector by lazy { stroke("arrow-right", "M 5 12h 14", "m 12 5 7 7 -7 7") }
     val Gauge: ImageVector by lazy { stroke("gauge", "m 12 14 4 -4", "M 3.34 19a 10 10 0 1 1 17.32 0") }
     val Sparkles: ImageVector by lazy { stroke("sparkles", "M 11.017 2.814a 1 1 0 0 1 1.966 0l 1.051 5.558a 2 2 0 0 0 1.594 1.594l 5.558 1.051a 1 1 0 0 1 0 1.966l -5.558 1.051a 2 2 0 0 0 -1.594 1.594l -1.051 5.558a 1 1 0 0 1 -1.966 0l -1.051 -5.558a 2 2 0 0 0 -1.594 -1.594l -5.558 -1.051a 1 1 0 0 1 0 -1.966l 5.558 -1.051a 2 2 0 0 0 1.594 -1.594z", "M 20 2v 4", "M 22 4h -4", "M 2 20a 2 2 0 1 0 4 0a 2 2 0 1 0 -4 0") }
