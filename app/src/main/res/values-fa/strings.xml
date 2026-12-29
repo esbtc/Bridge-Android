@@ -643,7 +643,7 @@
     <string name="ipchecking_through">از راه تونل · خروجی %1$s</string>
     <string name="ipchecking_through_any">از راه تونل</string>
     <string name="ipchecking_quota">هر بررسی از سهمیه‌ی رایگان ماهانه‌ی خود شما در ipcheck.ing کم می‌کند. یک بار در همین صفحه وارد حسابتان شوید؛ این‌جا واردشده می‌مانید.</string>
-    <string name="ipchecking_google">ممکن است گوگل ورود در داخل برنامه‌ها را نپذیرد. در این صورت با ایمیل وارد شوید.</string>
+    <string name="ipchecking_google">با گوگل یا گیت‌هاب وارد شوید: ورود در پنجره‌ای روی صفحه باز می‌شود. اگر گوگل گفت این مرورگر مجاز نیست، با گیت‌هاب وارد شوید.</string>
     <string name="ipchecking_not_connected">اول وصل شوید: ipcheck.ing فقط از راه تونل باز می‌شود تا هرگز آدرس واقعی شما را نبیند.</string>
     <string name="ipchecking_webview_old">WebView اندروید این گوشی قدیمی‌تر از آن است که صفحه را با اطمینان از راه تونل بفرستد. Android System WebView (یا Chrome) را به‌روز کنید و دوباره امتحان کنید.</string>
     <string name="ipchecking_lost">اتصال قطع شد یا عوض شد، برای همین صفحه متوقف شد. آن را ببندید و دوباره باز کنید.</string>
@@ -652,4 +652,9 @@
     <string name="ipchecking_read">خوانده‌شده از صفحه: کیفیت آی‌پی %1$d/100</string>
     <string name="ipchecking_score">ipcheck.ing: %1$d/100 (بررسی در %2$s)</string>
     <string name="ipchecking_reload">بارگذاری دوباره</string>
+    <string name="ipchecking_popup_title">پنجره‌ی ورود (از راه تونل)</string>
+    <string name="ipchecking_held">تا این صفحه باز است خروجی عمومی عوض نمی‌شود، تا ورود از یک آدرس انجام شود.</string>
+    <string name="ipchecking_signin_failed">درخواست‌های ورودی که ناموفق بودند: %1$s</string>
+    <string name="ipchecking_browser">باز کردن ipcheck.ing در مرورگر خودتان</string>
+    <string name="ipchecking_browser_note">مرورگر شما هم از راه VPN می‌رود (مگر این‌که در حالت برنامه‌محور بیرون مانده باشد)، اما امتیازش به صفحه‌ی اصلی برنمی‌گردد.</string>
 </resources>

@@ -86,11 +86,65 @@ object IpChecking {
 
     /**
      * Whether a sign-in page asked for is Google's, which refuses to sign in inside apps' WebViews
-     * ("disallowed_useragent"): then the screen says email sign-in works.
+     * ("disallowed_useragent") in many apps' WebViews: then the screen points at GitHub sign-in.
      */
     fun isGoogleSignIn(url: String?): Boolean {
         val host = runCatching { java.net.URI(url ?: return false).host }.getOrNull()?.lowercase() ?: return false
         return host == "accounts.google.com" || host.endsWith(".accounts.google.com")
+    }
+
+    /**
+     * The WebView's user agent without the markers that say "an app's WebView" ("; wv", "Build/…" and "Version/4.0"), so it
+     * reads as Chrome on Android. Google refuses OAuth in embedded WebViews ("disallowed_useragent") and looks for
+     * exactly these. Only this screen's WebViews use it.
+     */
+    fun chromeUserAgent(ua: String): String = ua
+        .replace(Regex(""";\s*wv(?=\))"""), "")
+        .replace(Regex("""\s+Build/[^;)]+"""), "")
+        .replace(Regex("""\s*Version/\d+(?:\.\d+)*"""), "")
+        .replace(Regex("""\s{2,}"""), " ")
+        .trim()
+
+    /**
+     * A client-hint brand (Sec-CH-UA, navigator.userAgentData) as Chrome names it: "Android WebView" becomes
+     * "Google Chrome", same version; every other brand stays.
+     */
+    fun chromeBrand(brand: String): String = if (brand.trim().equals("Android WebView", ignoreCase = true)) "Google Chrome" else brand
+
+    /** The hosts ipcheck.ing's sign-in (Firebase Auth, Google, GitHub) talks to; a failed request to one is shown on the screen. */
+    fun isSignInHost(url: String?): Boolean {
+        val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        if ((host == "ipcheck.ing" || host.endsWith(".ipcheck.ing")) && (uri.path ?: "").startsWith("/__/auth")) return true
+        val suffixes = listOf(
+            "firebaseapp.com", "web.app", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "www.googleapis.com",
+            "apis.google.com", "accounts.google.com", "accounts.youtube.com", "gstatic.com", "github.com", "githubassets.com",
+        )
+        return suffixes.any { host == it || host.endsWith(".$it") }
+    }
+
+    /** "host (reason)" for a failed sign-in request, for the screen. */
+    fun failureLine(url: String?, reason: String): String {
+        val host = runCatching { java.net.URI(url ?: "").host }.getOrNull() ?: "?"
+        return "$host (${reason.take(60)})"
+    }
+
+    /**
+     * How often the local proxy's password is given. Chromium asks once per connection that has no saved password
+     * yet, and a page (and its sign-in) opens many at once, so there is no fixed number of times: the password is
+     * given every time, unless sing-box keeps refusing it (more than `max` asks in `windowMs`), which means a wrong
+     * password and would loop.
+     */
+    class ProxyAsks(private val max: Int = 60, private val windowMs: Long = 10_000) {
+        private val times = ArrayDeque<Long>()
+
+        @Synchronized
+        fun allow(now: Long): Boolean {
+            while (times.isNotEmpty() && now - times.first() > windowMs) times.removeFirst()
+            if (times.size >= max) return false
+            times.addLast(now)
+            return true
+        }
     }
 
     /** Whether a WebView's password request is from Bulldozer's own local proxy, which gets the tunnel's password. */

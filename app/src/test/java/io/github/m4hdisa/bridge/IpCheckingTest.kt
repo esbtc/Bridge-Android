@@ -72,4 +72,42 @@ class IpCheckingTest {
         assertTrue(IpChecking.isOwnProxy("127.0.0.1:41234", null))
         assertFalse(IpChecking.isOwnProxy("ipcheck.ing", "sing-box"))
     }
+
+    @Test
+    fun userAgentReadsAsChrome() {
+        val wv = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UQ1A.240205.004; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36"
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36",
+            IpChecking.chromeUserAgent(wv),
+        )
+        val chrome = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        assertEquals(chrome, IpChecking.chromeUserAgent(chrome))
+        assertEquals("Google Chrome", IpChecking.chromeBrand("Android WebView"))
+        assertEquals("Chromium", IpChecking.chromeBrand("Chromium"))
+        assertEquals("Not_A Brand", IpChecking.chromeBrand("Not_A Brand"))
+    }
+
+    @Test
+    fun signInHosts() {
+        assertTrue(IpChecking.isSignInHost("https://ipcheck.ing/__/auth/handler?apiKey=x"))
+        assertTrue(IpChecking.isSignInHost("https://ipcheck.ing/__/auth/iframe"))
+        assertFalse(IpChecking.isSignInHost("https://ipcheck.ing/"))
+        assertTrue(IpChecking.isSignInHost("https://identitytoolkit.googleapis.com/v1/projects?key=x"))
+        assertTrue(IpChecking.isSignInHost("https://apis.google.com/js/api.js"))
+        assertTrue(IpChecking.isSignInHost("https://github.com/login/oauth/authorize"))
+        assertTrue(IpChecking.isSignInHost("https://ipcheck-bc38c.firebaseapp.com/__/auth/handler"))
+        assertFalse(IpChecking.isSignInHost("https://evilgithub.com/"))
+        assertFalse(IpChecking.isSignInHost(null))
+        assertEquals("apis.google.com (net::ERR_TIMED_OUT)", IpChecking.failureLine("https://apis.google.com/js/api.js", "net::ERR_TIMED_OUT"))
+    }
+
+    @Test
+    fun proxyPasswordEveryTimeButNotInALoop() {
+        val asks = IpChecking.ProxyAsks(max = 5, windowMs = 1_000)
+        // Many connections at once each ask: all get it (test-9 gave it only 3 times, so later connections failed).
+        repeat(5) { assertTrue(asks.allow(100L + it)) }
+        assertFalse(asks.allow(200))
+        // Later, asks count again.
+        assertTrue(asks.allow(2_000))
+    }
 }

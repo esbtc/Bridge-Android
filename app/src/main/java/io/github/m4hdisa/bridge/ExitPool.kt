@@ -255,6 +255,12 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
     fun next(why: String, asked: Boolean = false) {
         if (stopped.get()) return
         if (asked) unpin()
+        // While ipcheck.ing is open in Bulldozer (its sign-in spans several pages), the exit stays: a new exit in
+        // the middle would mean a new address for the site and its Cloudflare check. Only Next exit moves it then.
+        if (!asked && holds.get() > 0) {
+            note("Public exits: $why; kept while ipcheck.ing is open (Next exit moves it)")
+            return
+        }
         // A starred exit that stalls stays: there is no other the user chose. Bulldozer's own check brings
         // the whole connection back if it stays silent, again with the same config.
         if (pinned) {
@@ -500,6 +506,15 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         @Volatile
         var exitLink: String? = null
             private set
+
+        private val holds = AtomicInteger()
+
+        /** Keeps the exit in use (no automatic switch) until the returned function is called; for the ipcheck.ing screen. */
+        fun hold(): () -> Unit {
+            holds.incrementAndGet()
+            val done = AtomicBoolean(false)
+            return { if (done.compareAndSet(false, true)) holds.decrementAndGet() }
+        }
 
         /** Whether the pool in use is on a starred exit. */
         val onPinned: Boolean get() = active?.pinned == true

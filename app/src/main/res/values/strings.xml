@@ -648,7 +648,7 @@
     <string name="ipchecking_through">Through the tunnel · exit %1$s</string>
     <string name="ipchecking_through_any">Through the tunnel</string>
     <string name="ipchecking_quota">Each check uses your own free monthly quota on ipcheck.ing. Sign in on the page once and you stay signed in here.</string>
-    <string name="ipchecking_google">Google may refuse to sign in inside apps. If it does, sign in with your email instead.</string>
+    <string name="ipchecking_google">Sign in with Google or GitHub: the sign-in opens in a window over the page. If Google says this browser isn\'t allowed, use GitHub.</string>
     <string name="ipchecking_not_connected">Connect first: ipcheck.ing only opens through the tunnel, so it never sees your real address.</string>
     <string name="ipchecking_webview_old">This phone\'s Android System WebView is too old to send the page through the tunnel safely. Update Android System WebView (or Chrome) and try again.</string>
     <string name="ipchecking_lost">The connection dropped or changed, so the page was stopped. Close it and open it again.</string>
@@ -657,4 +657,9 @@
     <string name="ipchecking_read">Read from the page: IP Quality %1$d/100</string>
     <string name="ipchecking_score">ipcheck.ing: %1$d/100 (checked %2$s)</string>
     <string name="ipchecking_reload">Reload</string>
+    <string name="ipchecking_popup_title">Sign-in window (through the tunnel)</string>
+    <string name="ipchecking_held">The public exit is kept while this page is open, so the sign-in is from one address.</string>
+    <string name="ipchecking_signin_failed">Sign-in requests that failed: %1$s</string>
+    <string name="ipchecking_browser">Open ipcheck.ing in your browser</string>
+    <string name="ipchecking_browser_note">Your browser goes through the VPN too (unless Per-App mode leaves it out), but its score can\'t come back to Home.</string>
 </resources>
