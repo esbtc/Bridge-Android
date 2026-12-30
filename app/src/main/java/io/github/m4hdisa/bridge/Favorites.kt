@@ -33,6 +33,9 @@ data class Favorite(
     val score: Int? = null,
     val savedAt: Long = 0,
 ) {
+    /** Starred more than STALE_MS ago: what it showed then (address, score) may be out of date. */
+    fun isStale(now: Long): Boolean = savedAt > 0 && now - savedAt > STALE_MS
+
     enum class Kind(val id: String) {
         Pool("pool"),
         Config("config"),
@@ -123,3 +126,6 @@ object Favorites {
     /** Whether this exit is already starred. */
     fun has(list: List<Favorite>, fav: Favorite?): Boolean = fav != null && list.any { it.key == fav.key }
 }
+
+/** Fourteen days: a favorite older than this shows a hint that its address and score may have changed. */
+const val STALE_MS = 14L * 24 * 60 * 60 * 1000

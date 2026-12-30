@@ -79,4 +79,13 @@ class FavoritesTest {
         assertEquals(1, parsed.size)
         assertEquals(pool.link, parsed.single().link)
     }
+
+    @Test
+    fun oldFavoritesAreStale() {
+        val day = 24L * 60 * 60 * 1000
+        val now = 100 * day
+        assertFalse(Favorite("a", "A", Favorite.Kind.Pool, "pool", savedAt = now - 13 * day).isStale(now))
+        assertTrue(Favorite("a", "A", Favorite.Kind.Pool, "pool", savedAt = now - 15 * day).isStale(now))
+        assertFalse(Favorite("a", "A", Favorite.Kind.Pool, "pool", savedAt = 0).isStale(now))
+    }
 }

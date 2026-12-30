@@ -119,6 +119,10 @@ private fun FavoriteRow(fav: Favorite, onConnect: () -> Unit, onRename: () -> Un
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // Starred long ago: its address and score may no longer be what the exit has now.
+                if (fav.isStale(System.currentTimeMillis())) {
+                    Text(stringResource(R.string.fav_stale), style = MaterialTheme.typography.bodySmall.copy(color = Bridge.warning), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
