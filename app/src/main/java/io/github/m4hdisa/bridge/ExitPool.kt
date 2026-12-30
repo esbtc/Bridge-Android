@@ -52,9 +52,21 @@ object PoolList {
         return null
     }
 
-    /** The configs in a list, one link a line, repeats of a server once; `outboundOf` gives Xray's outbound, or null when it can't run one. */
+    /** At most this many configs from one host, and from one /24 (or IPv6 /64): one operator flooding the list buys no more of it. */
+    const val MAX_PER_HOST = 4
+    const val MAX_PER_SUBNET = 8
+
+    /**
+     * The configs in a list, one link a line, repeats of a server once; `outboundOf` gives Xray's
+     * outbound, or null when it can't run one. Left out: configs that don't check their server's
+     * certificate, servers at private/loopback/link-local addresses (a public exit has no business
+     * pointing inside a network), and more than a few configs from one host or subnet, so a single
+     * operator can't fill the list — and with it the pool — with their own exits.
+     */
     fun parse(text: String, outboundOf: (String) -> JSONObject?): List<Candidate> {
         val seen = HashSet<String>()
+        val perHost = HashMap<String, Int>()
+        val perSubnet = HashMap<String, Int>()
         val out = ArrayList<Candidate>()
         for (raw in text.lineSequence()) {
             if (out.size >= MAX) break
@@ -64,12 +76,53 @@ object PoolList {
             val outbound = runCatching { outboundOf(line) }.getOrNull() ?: continue
             // A public config that doesn't check its server's certificate can be anyone's: left out.
             if (isInsecure(line, outbound)) continue
-            val key = serverOf(outbound)?.let { (h, p) -> "${h.lowercase()}:$p" } ?: continue
+            val (host, port) = serverOf(outbound) ?: continue
+            if (isPrivateHost(host)) continue
+            val key = "${host.lowercase()}:$port"
             if (!seen.add(key)) continue
+            val hostKey = host.lowercase()
+            if ((perHost[hostKey] ?: 0) >= MAX_PER_HOST) continue
+            val subnet = subnetOf(host)
+            if (subnet != null && (perSubnet[subnet] ?: 0) >= MAX_PER_SUBNET) continue
+            perHost[hostKey] = (perHost[hostKey] ?: 0) + 1
+            if (subnet != null) perSubnet[subnet] = (perSubnet[subnet] ?: 0) + 1
             val name = runCatching { ShareLink.nameOf(line) }.getOrNull() ?: java.net.URLDecoder.decode(line.substringAfter('#', ""), "UTF-8")
             out += Candidate(line, key, flagCountry(name), outbound)
         }
         return out
+    }
+
+    /** Whether a host is an IP literal inside a network: loopback, private, link-local, multicast or unspecified. Names pass (they resolve later, through the way in). */
+    fun isPrivateHost(host: String): Boolean {
+        val h = host.trim().trim('[', ']').lowercase()
+        val v4 = h.split('.').map { it.toIntOrNull() }
+        if (v4.size == 4 && v4.all { it != null && it in 0..255 }) {
+            val (a, b) = v4[0]!! to v4[1]!!
+            return a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) ||
+                (a == 100 && b in 64..127) || (a == 192 && b == 0) || (a == 198 && b in 18..19)
+        }
+        if (':' in h) {
+            // IPv6 literal: ::1, ::, fe80::/10, fc00::/7, ff00::/8, and IPv4-mapped forms of the above.
+            val mapped = h.substringAfterLast(':').takeIf { '.' in it }
+            if (mapped != null && isPrivateHost(mapped)) return true
+            val head = h.substringBefore(':').ifEmpty { "0" }
+            val first = head.toIntOrNull(16) ?: return false
+            return h == "::" || h == "::1" || first in 0xfe80..0xfebf || first in 0xfc00..0xfdff || first >= 0xff00
+        }
+        return h == "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan")
+    }
+
+    /** The /24 of an IPv4 address, the /64 of an IPv6 one, for telling one operator's exits apart; null for a name. */
+    fun subnetOf(host: String): String? {
+        val h = host.trim().trim('[', ']').lowercase()
+        val v4 = h.split('.')
+        if (v4.size == 4 && v4.all { it.toIntOrNull() in 0..255 }) return v4.take(3).joinToString(".")
+        if (':' in h) {
+            val groups = h.split(':').filter { it.isNotEmpty() }
+            if (groups.isNotEmpty()) return groups.take(4).joinToString(":")
+        }
+        return null
     }
 
     /** Whether a config skips the server's certificate check (allowInsecure / insecure in its link or its outbound). */
@@ -115,15 +168,34 @@ object PoolList {
                 else -> fresh += c
             }
         }
-        good.sortWith(compareByDescending<Candidate> { seen[it.key]?.score ?: -1 }.thenBy { seen[it.key]?.ms ?: Int.MAX_VALUE })
+        // The score is the exit's own report (ip-api over plain HTTP through the exit itself), so it
+        // only sorts into broad bands, shuffled inside each: faking a perfect score wins no fixed place.
+        val ranked = good.groupBy { scoreBand(seen[it.key]?.score) }.entries.sortedByDescending { it.key }
+            .flatMap { (_, band) -> band.shuffled(random) }
+        good.clear(); good += ranked
         flagged.shuffle(random)
         fresh.shuffle(random)
         bad.shuffle(random)
         return good + flagged + fresh + bad
     }
 
-    /** Among exits that answered, the ones to use first: the cleanest, then the quickest. */
-    fun <T> best(found: List<T>, score: (T) -> Int?, ms: (T) -> Int): List<T> = found.sortedWith(compareByDescending<T> { score(it) ?: -1 }.thenBy { ms(it) })
+    /** A score's broad band: clean (80+), middling (50+), poor, unknown last. */
+    fun scoreBand(score: Int?): Int = when {
+        score == null -> -1
+        score >= 80 -> 2
+        score >= 50 -> 1
+        else -> 0
+    }
+
+    /**
+     * Among exits that answered, the ones to use first: the cleanest band first, shuffled inside
+     * it. The score is self-reported by the exit (see order), so an exact ranking would let an
+     * operator who fakes a perfect score always be picked; a band keeps the signal, not the crown.
+     * (`ms` is kept for the callers' sake; speed no longer ranks inside a band.)
+     */
+    fun <T> best(found: List<T>, score: (T) -> Int?, ms: (T) -> Int, random: java.util.Random = java.util.Random()): List<T> =
+        found.groupBy { scoreBand(score(it)) }.entries.sortedByDescending { it.key }
+            .flatMap { (_, band) -> band.shuffled(random) }
 
     /** Whether an exit that answered is one to keep: from the chosen country, when one is. */
     fun fits(report: IpCheck.Report?, country: String): Boolean = report != null && (country.isEmpty() || report.country.equals(country, ignoreCase = true))
@@ -327,8 +399,15 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         var text: String? = null
         if (kept == null || System.currentTimeMillis() - kept.lastModified() > LIST_FRESH_MS) {
             val page = Net.getThroughSocks(through, PoolList.HOST, PoolList.PATH, LIST_FETCH_MS)
-            if (page != null && page.ok && page.body.contains("://")) {
-                text = page.body
+            // A fetched list is trusted only when it parses to a real list: a truncated or replaced
+            // answer (the way in is itself a free exit) must not wipe out a good kept list.
+            val fetched = page?.takeIf { it.ok }?.body?.takeIf { body ->
+                val parsed = PoolList.parse(body) { OwnRelay.outbound(it) }.size
+                val keptCount = kept?.let { runCatching { PoolList.parse(it.readText()) { link -> OwnRelay.outbound(link) }.size }.getOrNull() } ?: 0
+                parsed >= MIN_LIST && (keptCount == 0 || parsed * 4 >= keptCount)
+            }
+            if (fetched != null) {
+                text = fetched
                 runCatching { listFile.writeText(text) }
                 note("Public exits: got the collector's list through the way in")
             } else {
@@ -384,8 +463,16 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         pool.shutdownNow()
         // Exits that leave from an address already in use or ready add nothing.
         val have = (ready.map { it.report.ip } + listOfNotNull(current?.report?.ip)).toMutableSet()
+        // Spares from one /24 are one operator's: at most two of them are kept ready together.
+        val subnets = (ready.map { it.report.ip } + listOfNotNull(current?.report?.ip))
+            .mapNotNull { PoolList.subnetOf(it) }.groupingBy { it }.eachCount().toMutableMap()
         val keep = PoolList.best(results.entries.toList(), { it.value.first.score }, { it.value.second })
-            .filter { have.add(it.value.first.ip) }
+            .filter { e ->
+                if (!have.add(e.value.first.ip)) return@filter false
+                val subnet = PoolList.subnetOf(e.value.first.ip) ?: return@filter true
+                val n = subnets[subnet] ?: 0
+                if (n >= 2) false else { subnets[subnet] = n + 1; true }
+            }
             .take((SPARES + 1 - ready.size).coerceAtLeast(0))
         note("Public exits: ${picked.size} tested, ${results.size} answered${if (country.isNotEmpty()) " from $country" else ""}, ${results.values.count { it.first.clean }} of them not flagged as hosting or proxy")
         if (keep.isEmpty() || stopped.get()) {
@@ -564,6 +651,8 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         private const val LIST_FRESH_MS = 6 * 3600_000L
         private const val LIST_FETCH_MS = 90_000
         private const val SEEN_KEPT = 4_000
+        /** A fetched list with fewer usable configs than this is not a list; the kept one stays. */
+        private const val MIN_LIST = 50
         private val RUNS = AtomicInteger()
     }
 }

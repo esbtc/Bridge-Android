@@ -76,22 +76,65 @@ class Store(context: Context) {
     companion object {
         /** A config's own relay that says "no relay", even when the other configs go through a free way (see serverRelays). */
         const val STRAIGHT = "straight"
+
+        /**
+         * The values that must not sit in plain text (see Vault): configs, subscription URLs, the
+         * IP check's keys, starred exits and the pinned public exit. Everything else stays readable.
+         */
+        val SECRET_KEYS = listOf(
+            "servers", "subscriptions", "favorites", "poolPin",
+            "ipKey.ipapiIs", "ipKey.ipqs", "ipKey.scamalytics", "ipKey.ip2location",
+        )
     }
 
     init {
         migrate()
         dropHideMe(context)
+        encryptSecrets()
+    }
+
+    /** A secret value in plain text: decrypted when it is encrypted, as kept when it is an old plain one. */
+    private fun secretText(key: String): String? {
+        val kept = prefs.getString(key, null) ?: return null
+        if (!Vault.isEncrypted(kept)) return kept
+        // Undecryptable (key gone or changed): say nothing rather than wipe it; it stays in place.
+        return Vault.key()?.let { Vault.decrypt(kept, it) }
+    }
+
+    /** Keeps a secret value encrypted when the Keystore gives a key; plain only when it can't. */
+    private fun putSecret(edit: android.content.SharedPreferences.Editor, key: String, plain: String?) {
+        val made = plain?.let { p -> Vault.key()?.let { Vault.migrated(p, it) } }
+        edit.putString(key, made ?: plain)
+    }
+
+    /**
+     * Moves secrets saved in plain text by older versions to encrypted form, once, in place.
+     * A value is replaced only by a form that decrypts back to itself (Vault.migrated); when the
+     * Keystore won't give a key, everything is left exactly as it was and tried again next start.
+     */
+    private fun encryptSecrets() {
+        val key = Vault.key() ?: return
+        val edit = prefs.edit()
+        var changed = false
+        for (name in SECRET_KEYS) {
+            val kept = prefs.getString(name, null) ?: continue
+            if (Vault.isEncrypted(kept)) continue
+            val made = Vault.migrated(kept, key) ?: continue
+            edit.putString(name, made)
+            changed = true
+        }
+        if (changed) edit.commit()
     }
 
     @get:Synchronized @set:Synchronized
     var servers: List<Server>
         get() = readArray("servers").map { Server.fromJson(it) }
-        set(value) = prefs.edit().putString("servers", JSONArray(value.map { it.toJson() }).toString()).apply()
+        set(value) = prefs.edit().also { putSecret(it, "servers", JSONArray(value.map { s -> s.toJson() }).toString()) }.apply()
 
     @get:Synchronized @set:Synchronized
     var subscriptions: List<Subscription>
         get() = readArray("subscriptions").map { Subscription.fromJson(it) }
-        set(value) = prefs.edit().putString("subscriptions", JSONArray(value.map { it.toJson() }).toString()).apply()
+        set(value) = prefs.edit().also { putSecret(it, "subscriptions", JSONArray(value.map { s -> s.toJson() }).toString()) }.apply()
 
     /** A server id, or AUTO. */
     var selected: String
@@ -239,23 +282,23 @@ class Store(context: Context) {
     /** Free keys the user brought for the IP quality check (IpCheck); kept only on the phone, empty = not used. */
     var ipKeys: IpCheck.Keys
         get() = IpCheck.Keys(
-            prefs.getString("ipKey.ipapiIs", "") ?: "",
-            prefs.getString("ipKey.ipqs", "") ?: "",
-            prefs.getString("ipKey.scamalytics", "") ?: "",
-            prefs.getString("ipKey.ip2location", "") ?: "",
+            secretText("ipKey.ipapiIs") ?: "",
+            secretText("ipKey.ipqs") ?: "",
+            secretText("ipKey.scamalytics") ?: "",
+            secretText("ipKey.ip2location") ?: "",
         )
-        set(value) = prefs.edit()
-            .putString("ipKey.ipapiIs", value.ipapiIs.trim())
-            .putString("ipKey.ipqs", value.ipqs.trim())
-            .putString("ipKey.scamalytics", value.scamalytics.trim())
-            .putString("ipKey.ip2location", value.ip2location.trim())
-            .apply()
+        set(value) = prefs.edit().also { edit ->
+            putSecret(edit, "ipKey.ipapiIs", value.ipapiIs.trim())
+            putSecret(edit, "ipKey.ipqs", value.ipqs.trim())
+            putSecret(edit, "ipKey.scamalytics", value.scamalytics.trim())
+            putSecret(edit, "ipKey.ip2location", value.ip2location.trim())
+        }.apply()
 
     /** The exits the user starred (see Favorite), newest first. */
     @get:Synchronized @set:Synchronized
     var favorites: List<Favorite>
-        get() = Favorites.fromText(prefs.getString("favorites", null))
-        set(value) = prefs.edit().putString("favorites", Favorites.toText(value)).apply()
+        get() = Favorites.fromText(secretText("favorites"))
+        set(value) = prefs.edit().also { putSecret(it, "favorites", Favorites.toText(value)) }.apply()
 
     /**
      * A public exit's config the next pool connection must use, set when the user connects to a starred
@@ -263,10 +306,10 @@ class Store(context: Context) {
      * (or Next exit) clears it.
      */
     var poolPin: String?
-        get() = prefs.getString("poolPin", null)?.takeIf { it.isNotBlank() }
+        get() = secretText("poolPin")?.takeIf { it.isNotBlank() }
         set(value) {
             // Written at once: the VPN service reads it as it connects.
-            prefs.edit().putString("poolPin", value).commit()
+            prefs.edit().also { putSecret(it, "poolPin", value) }.commit()
         }
 
     /** Kill switch: while the tunnel is down or being brought back, apps on the VPN get no network at all. Off by default. */
@@ -278,6 +321,17 @@ class Store(context: Context) {
     var killOffered: Boolean
         get() = prefs.getBoolean("killOffered", false)
         set(value) = prefs.edit().putBoolean("killOffered", value).apply()
+
+    /**
+     * The user connected and hasn't disconnected since. With the kill switch on, this is what
+     * lets Bulldozer block and reconnect by itself after the phone restarts (see BootReceiver);
+     * Disconnect, or another VPN taking over, clears it. Written at once: a restart may follow.
+     */
+    var wantConnected: Boolean
+        get() = prefs.getBoolean("wantConnected", false)
+        set(value) {
+            if (value != wantConnected) prefs.edit().putBoolean("wantConnected", value).commit()
+        }
 
     /** A short soft sound on connect and on disconnect. On by default. */
     var sounds: Boolean
@@ -399,7 +453,7 @@ class Store(context: Context) {
     }
 
     private fun readArray(key: String): List<JSONObject> {
-        val text = prefs.getString(key, null) ?: return emptyList()
+        val text = secretText(key) ?: return emptyList()
         val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }

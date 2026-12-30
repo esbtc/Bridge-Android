@@ -77,6 +77,35 @@ class StoreMigrationTest {
     }
 
     @Test
+    fun plainSecretsSurviveWhenEncryptionCannotRun() {
+        // Robolectric has no Android Keystore, so Vault.key() is null here: migration must leave
+        // plain values exactly as they are, and Store must still read them. On a phone the same
+        // values are rewritten encrypted (VaultTest covers the cipher and the migration rule).
+        val link = "trojan://pw@198.51.100.2:443#mine"
+        prefs.edit().clear()
+            .putString("servers", org.json.JSONArray(listOf(Server.fromLink(link).toJson())).toString())
+            .putString("ipKey.ipqs", "key-123")
+            .commit()
+        val store = Store(context)
+        assertEquals(listOf(link), store.servers.map { it.link })
+        assertEquals("key-123", store.ipKeys.ipqs)
+        // Writing again also keeps the value readable either way.
+        store.servers = store.servers
+        assertEquals(listOf(link), Store(context).servers.map { it.link })
+    }
+
+    @Test
+    fun wantConnectedIsKeptForTheBootReceiver() {
+        prefs.edit().clear().commit()
+        val store = Store(context)
+        assertFalse(store.wantConnected)
+        store.wantConnected = true
+        assertEquals(true, Store(context).wantConnected)
+        store.wantConnected = false
+        assertFalse(Store(context).wantConnected)
+    }
+
+    @Test
     fun otherChoicesStayWhenHideMeGoes() {
         prefs.edit().clear().putString("selected", "way:browsec").putString("through", "way:warp").commit()
         val store = Store(context)

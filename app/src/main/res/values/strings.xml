@@ -614,7 +614,7 @@
     <!-- Bulldozer test 8: favorites, kill switch, sounds. -->
     <string name="progress_pool_pinned">Connecting to your starred public exit (try %1$s)</string>
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_hint">While the tunnel is down, reconnecting or switching exits, apps on the VPN get no internet at all instead of falling back to your own line. Only Disconnect lets go. Bulldozer\'s own requests and apps left out of the VPN work as before.</string>
+    <string name="kill_switch_hint">While the tunnel is down, reconnecting or switching exits, apps on the VPN get no internet at all instead of falling back to your own line. Only Disconnect lets go. If the phone restarts while connected, Bulldozer blocks and reconnects by itself. Bulldozer\'s own requests and apps left out of the VPN work as before.</string>
     <string name="kill_blocking">Kill switch: blocking traffic</string>
     <string name="kill_blocking_line">Apps on the VPN have no internet until Bulldozer reconnects. Tap Disconnect to let go.</string>
     <string name="kill_retrying">Didn\'t connect: %1$s. Trying again in %2$s s; traffic stays blocked meanwhile. Tap Cancel to let go.</string>

@@ -24,12 +24,18 @@ https://github.com/esbtc/Bridge-Android/issues.
   (Arman VPN), and Xray's internal relay port. Their ports are random, and they are open only while that way is
   connected, but a local app that scans ports can find them.
 - **Public exit pool trust.** Public configs come from third-party lists. Their operators can see and change
-  unencrypted traffic, log what you visit, and report fake quality scores about themselves. Use HTTPS, and don't
-  sign in to important accounts through a public exit.
-- **Plaintext storage.** Your configs, account codes, keys and passwords are stored in the app's private storage
-  without extra encryption until Android Keystore encryption lands. A rooted phone, a backup tool with root, or a
-  forensic copy of the phone can read them.
+  unencrypted traffic, log what you visit, and report fake quality scores about themselves. The pool limits how
+  much of the list one host or subnet can fill, leaves out configs that skip certificate checks or point at
+  private addresses, and treats scores as broad bands rather than exact ranks, but none of that makes a public
+  exit trustworthy. Use HTTPS, and don't sign in to important accounts through a public exit.
+- **Storage.** Your configs, subscription URLs, account/API keys, starred exits and the pinned public exit are
+  encrypted with a key in the Android Keystore (AES-GCM); older plain copies are moved over on first start.
+  Working files the cores themselves keep (their own state, logs, the public list) are still plain in the app's
+  private storage. A rooted phone, a backup tool with root, or a forensic copy of the phone can read those, and
+  a rooted phone can ask the Keystore to decrypt the rest while it runs.
 - **Debug builds.** Test releases are debug-signed APKs. Check the SHA-256 on the release page before installing.
-- **Kill switch limits.** The app's own kill switch can't block while another VPN app holds the VPN permission. For a
-  block Android itself keeps, turn on Always-on VPN and "Block connections without VPN" for Bulldozer.
+- **Kill switch limits.** The app's own kill switch can't block while another VPN app holds the VPN permission.
+  After a restart it blocks and reconnects by itself only once Android has finished starting and unlocked the
+  phone's storage; traffic before that point is not held back. For a block Android itself keeps, turn on
+  Always-on VPN and "Block connections without VPN" for Bulldozer.
 - **ipcheck.ing sign-in.** Its cookies are kept in the app's WebView until you use "Sign out & clear data".

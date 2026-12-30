@@ -99,3 +99,13 @@ class KillSwitchTest {
         assertEquals(KillSwitch.After.Release, kill.failed(false))
     }
 }
+
+class BootReceiverTest {
+    @Test
+    fun `only a kill-switch connection left on comes back after a restart`() {
+        assertTrue(BootReceiver.shouldStart(killSwitch = true, wantConnected = true))
+        assertFalse(BootReceiver.shouldStart(killSwitch = true, wantConnected = false))
+        assertFalse(BootReceiver.shouldStart(killSwitch = false, wantConnected = true))
+        assertFalse(BootReceiver.shouldStart(killSwitch = false, wantConnected = false))
+    }
+}

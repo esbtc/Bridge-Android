@@ -75,10 +75,51 @@ class PoolListTest {
         val c = IpCheck.Report("3", "DE", hosting = true, proxy = false)
         val d = IpCheck.Report("4", "DE", hosting = false, proxy = false)
         val found = listOf(a to 300, b to 900, c to 100, d to 400)
-        assertEquals(listOf("4", "2", "3", "1"), PoolList.best(found, { it.first.score }, { it.second }).map { it.first.ip })
+        // Bands, not exact scores (the score is the exit's own report): the clean band first,
+        // shuffled inside it, so neither order inside a band is promised.
+        val best = PoolList.best(found, { it.first.score }, { it.second }, java.util.Random(1)).map { it.first.ip }
+        assertEquals(setOf("4", "2"), best.take(2).toSet())
+        assertEquals(setOf("3", "1"), best.drop(2).toSet())
+        assertEquals(2, PoolList.scoreBand(100))
+        assertEquals(1, PoolList.scoreBand(50))
+        assertEquals(0, PoolList.scoreBand(49))
+        assertEquals(-1, PoolList.scoreBand(null))
         assertTrue(PoolList.fits(b, "de"))
         assertTrue(PoolList.fits(b, ""))
         assertFalse(PoolList.fits(b, "NL"))
         assertFalse(PoolList.fits(null, ""))
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class PoolHardeningTest {
+    @org.junit.Test
+    fun `private and loopback servers are left out, public ones and names stay`() {
+        for (host in listOf("127.0.0.1", "10.0.0.5", "172.16.0.1", "172.31.255.1", "192.168.1.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "ff02::1", "::ffff:127.0.0.1", "localhost", "router.lan")) {
+            org.junit.Assert.assertTrue(host, PoolList.isPrivateHost(host))
+        }
+        for (host in listOf("203.0.113.1", "8.8.8.8", "172.32.0.1", "100.128.0.1", "example.com", "2606:4700:4700::1111")) {
+            org.junit.Assert.assertFalse(host, PoolList.isPrivateHost(host))
+        }
+        val links = listOf(
+            "trojan://secret@127.0.0.1:443?security=tls&sni=example.com#loop",
+            "trojan://secret@192.168.1.1:443?security=tls&sni=example.com#lan",
+            "trojan://secret@203.0.113.9:443?security=tls&sni=example.com#ok",
+        ).joinToString("\n")
+        val parsed = PoolList.parse(links) { OwnRelay.outbound(it) }
+        org.junit.Assert.assertEquals(listOf("203.0.113.9:443"), parsed.map { it.key })
+    }
+
+    @org.junit.Test
+    fun `one host and one subnet can only fill so much of the list`() {
+        val uuid = "652c1a22-1b2a-42f0-8b01-16de5ca99da3"
+        // 30 configs from one /24, on distinct hosts and ports, plus one elsewhere.
+        val flood = (1..30).map { "vless://$uuid@203.0.113.$it:443?security=tls&sni=example.com#flood$it" }
+        val parsed = PoolList.parse((flood + "vless://$uuid@198.51.100.1:443?security=tls&sni=example.com#other").joinToString("\n")) { OwnRelay.outbound(it) }
+        org.junit.Assert.assertEquals(PoolList.MAX_PER_SUBNET, parsed.count { it.key.startsWith("203.0.113.") })
+        org.junit.Assert.assertEquals(1, parsed.count { it.key.startsWith("198.51.100.") })
+        org.junit.Assert.assertEquals("203.0.113", PoolList.subnetOf("203.0.113.7"))
+        org.junit.Assert.assertEquals(null, PoolList.subnetOf("example.com"))
     }
 }

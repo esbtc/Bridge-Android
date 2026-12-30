@@ -90,8 +90,14 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // The user's own Disconnect: no restart brings this connection back.
+            Store(this).wantConnected = false
             stopVpn()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_BOOT) {
+            if (VpnState.status != VpnState.Status.Stopped) return START_STICKY
+            return startAfterBoot()
         }
         // Another way or exit while connected, with the kill switch on: the old connection makes way for the new one in place.
         if (intent?.action == ACTION_RESTART && VpnState.status != VpnState.Status.Stopped && !stopping) {
@@ -100,6 +106,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
         if (VpnState.status != VpnState.Status.Stopped) return START_STICKY
         if (intent == null) return startAfterPhone()
+        Store(this).wantConnected = true
         KeepUp.ended(this)
         stopping = false
         recovery = WarpRecovery()
@@ -131,6 +138,36 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
         VpnState.set(VpnState.Status.Starting)
         warpNote("The phone closed Bridge while it was connected (${KeepUp.reason(this)}), so it connects again")
+        Thread { startVpn(again = true, byItself = true) }.start()
+        return START_STICKY
+    }
+
+    /**
+     * The phone restarted with the kill switch on and a connection the user never disconnected
+     * (BootReceiver checked both): the block goes up before anything else, then Bulldozer
+     * reconnects as before, retrying while blocked when it can't. When the VPN permission is
+     * gone, it says so instead of staying silent, and doesn't try again after the next restart.
+     */
+    private fun startAfterBoot(): Int {
+        val store = Store(this)
+        if (!store.killSwitch || !store.wantConnected) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        stopping = false
+        recovery = WarpRecovery()
+        if (runCatching { showNotification() }.isFailure) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        VpnState.set(VpnState.Status.Starting)
+        if (prepare(this) != null) {
+            store.wantConnected = false
+            blockFailed(getString(R.string.kill_fail_permission))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        warpNote("The phone restarted with the kill switch on, so traffic is held back and Bulldozer connects again")
         Thread { startVpn(again = true, byItself = true) }.start()
         return START_STICKY
     }
@@ -615,6 +652,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
      * (and the kill switch's block) down. The state says so, rather than a plain disconnect.
      */
     override fun onRevoke() {
+        // Another VPN took over, or the user revoked Bulldozer: don't fight it after a restart.
+        Store(this).wantConnected = false
         if (stopping) return
         fail(getString(if (Store(this).killSwitch) R.string.vpn_revoked_kill else R.string.vpn_revoked))
     }
@@ -1073,6 +1112,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         const val ACTION_STOP = "io.github.m4hdisa.bridge.STOP"
         /** Connect again in place (another way or exit picked), keeping the kill switch's block meanwhile. */
         const val ACTION_RESTART = "io.github.m4hdisa.bridge.RESTART"
+        /** The phone restarted (or Bulldozer was updated) with the kill switch on and a connection left on: block, then reconnect. */
+        const val ACTION_BOOT = "io.github.m4hdisa.bridge.BOOT"
         const val LOG_FILE = "box.log"
         const val XRAY_LOG_FILE = "xray.log"
         /** libamnezia.so runs once per config: a few at most, the chosen one first. */
