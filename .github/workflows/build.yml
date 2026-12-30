@@ -280,21 +280,21 @@ jobs:
       - name: Keep the debug APKs (installable)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: bulldozer-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
+          name: bulldozer-debug-arm64-apk
+          path: app/build/outputs/apk/debug/*arm64-v8a*.apk
           retention-days: 30
       - name: Keep the release APKs (unsigned)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: bulldozer-release-unsigned-apks
-          path: app/build/outputs/apk/release/*.apk
+          name: bulldozer-release-unsigned-arm64-apk
+          path: app/build/outputs/apk/release/*arm64-v8a*.apk
           retention-days: 30
       - name: The release APKs (unsigned), as a draft release to be signed
         # Only where there is a release to sign; a fork without the key still has the artifacts above.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "ci-${{ github.run_id }}" --draft --target "${{ github.sha }}" --title "CI ${{ github.run_id }} (unsigned)" --notes "Unsigned build, deleted once signed." app/build/outputs/apk/release/*.apk
+        run: gh release create "ci-${{ github.run_id }}" --draft --target "${{ github.sha }}" --title "CI ${{ github.run_id }} (unsigned)" --notes "Unsigned build, deleted once signed." app/build/outputs/apk/release/*arm64-v8a*.apk
       - name: Gather the test APKs
         run: |
           mkdir -p apks/debug apks/androidTest/debug
