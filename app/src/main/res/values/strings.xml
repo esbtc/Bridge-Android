@@ -680,4 +680,5 @@
     <string name="core_stopped">The connection\'s core stopped unexpectedly. Connect again.</string>
     <string name="ipchecking_signout">Sign out &amp; clear ipcheck.ing data</string>
     <string name="fav_stale">Saved over 14 days ago: its address and score may have changed. Connect to check again.</string>
+    <string name="pool_score_self">Self-reported by exit: a public exit\'s score is checked through that exit, so it can\'t be fully trusted.</string>
 </resources>

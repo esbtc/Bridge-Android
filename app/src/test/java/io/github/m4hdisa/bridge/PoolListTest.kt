@@ -20,6 +20,8 @@ class PoolListTest {
         "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpwYXNz@203.0.113.3:8388#%F0%9F%87%A9%F0%9F%87%AA%20Germany%20SS",
         // The same server again, under another name: read once.
         "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpwYXNz@203.0.113.3:8388#again",
+        // One that doesn't check its server's certificate is left out.
+        "trojan://secret@203.0.113.6:443?security=tls&sni=example.com&allowInsecure=1#%F0%9F%87%A9%F0%9F%87%AA%20insecure",
         // UDP-only and unknown kinds are left out.
         "hysteria2://pass@203.0.113.4:443?sni=x.com#hy2",
         "tuic://a:b@203.0.113.5:443#tuic",

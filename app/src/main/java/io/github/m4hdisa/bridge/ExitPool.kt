@@ -62,12 +62,27 @@ object PoolList {
             val scheme = line.substringBefore("://", "").lowercase()
             if (scheme !in SCHEMES) continue
             val outbound = runCatching { outboundOf(line) }.getOrNull() ?: continue
+            // A public config that doesn't check its server's certificate can be anyone's: left out.
+            if (isInsecure(line, outbound)) continue
             val key = serverOf(outbound)?.let { (h, p) -> "${h.lowercase()}:$p" } ?: continue
             if (!seen.add(key)) continue
             val name = runCatching { ShareLink.nameOf(line) }.getOrNull() ?: java.net.URLDecoder.decode(line.substringAfter('#', ""), "UTF-8")
             out += Candidate(line, key, flagCountry(name), outbound)
         }
         return out
+    }
+
+    /** Whether a config skips the server's certificate check (allowInsecure / insecure in its link or its outbound). */
+    fun isInsecure(link: String, outbound: JSONObject?): Boolean {
+        val query = link.substringBefore('#').substringAfter('?', "")
+        val flagged = query.split('&').any { kv ->
+            val k = kv.substringBefore('=').lowercase()
+            val v = java.net.URLDecoder.decode(kv.substringAfter('=', ""), "UTF-8").lowercase()
+            (k == "allowinsecure" || k == "insecure") && (v == "1" || v == "true")
+        }
+        if (flagged) return true
+        val tls = outbound?.optJSONObject("streamSettings")?.let { it.optJSONObject("tlsSettings") ?: it.optJSONObject("xtlsSettings") }
+        return tls?.optBoolean("allowInsecure") == true
     }
 
     /** The server of an Xray outbound: its flat settings (VLESS, VMess, Trojan) or its first server (Shadowsocks). */

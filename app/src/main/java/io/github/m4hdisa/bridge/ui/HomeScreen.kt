@@ -269,6 +269,10 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
         if (report != null || model.throughPool || fav != null || canCheckSite) {
             Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (report != null) CleanLine(report)
+                // A public exit's score is read through that exit itself, so the exit could shape what it says.
+                if (report != null && model.throughPool) {
+                    Text(stringResource(R.string.pool_score_self), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, modifier = Modifier.padding(horizontal = 4.dp))
+                }
                 if (siteScore != null) {
                     val at = android.text.format.DateFormat.format("HH:mm", siteScore.at).toString()
                     Text(

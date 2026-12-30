@@ -675,4 +675,5 @@
     <string name="core_stopped">هسته‌ی اتصال ناگهان متوقف شد. دوباره وصل شوید.</string>
     <string name="ipchecking_signout">خروج و پاک کردن داده‌های ipcheck.ing</string>
     <string name="fav_stale">بیش از ۱۴ روز پیش ذخیره شده: ممکن است آی‌پی و امتیازش عوض شده باشد. برای بررسی دوباره وصل شوید.</string>
+    <string name="pool_score_self">گزارش‌شده از خود خروجی: امتیاز خروجی عمومی از راه همان خروجی بررسی می‌شود، پس کاملاً قابل اعتماد نیست.</string>
 </resources>
