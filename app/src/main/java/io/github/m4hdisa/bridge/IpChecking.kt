@@ -147,9 +147,72 @@ object IpChecking {
         }
     }
 
-    /** Whether a WebView's password request is from Bulldozer's own local proxy, which gets the tunnel's password. */
-    fun isOwnProxy(host: String?, realm: String?): Boolean {
-        val h = host?.substringBefore(':')?.trim()?.lowercase()
-        return h == "127.0.0.1" || h == "localhost" || (realm == PROXY_REALM && h.isNullOrEmpty())
+    /**
+     * Whether a WebView's password request is from this session's own local proxy, which gets the tunnel's password:
+     * the exact loopback address the proxy override names, and its port when Chromium gives one. Nothing else (no
+     * "localhost", no other port, no empty host) is answered, and pages can't reach loopback at all (isBlockedTarget).
+     */
+    fun isOwnProxy(host: String?, port: Int): Boolean {
+        val h = host?.trim()?.lowercase() ?: return false
+        if (h == PROXY_HOST) return true
+        return h == "$PROXY_HOST:$port"
     }
+
+    /** The address the WebView's proxy override points at. */
+    const val PROXY_HOST = "127.0.0.1"
+
+    /**
+     * A request the page must not make: to this phone (loopback, which is where Bulldozer's local ports are), or to
+     * a private, link-local or otherwise local address written out in the URL, or a non-web scheme.
+     */
+    fun isBlockedTarget(url: String?): Boolean {
+        val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return true
+        val scheme = uri.scheme?.lowercase() ?: return true
+        if (scheme == "data" || scheme == "blob" || scheme == "about") return false
+        if (scheme != "https" && scheme != "http" && scheme != "wss" && scheme != "ws") return true
+        val host = uri.host?.lowercase()?.removePrefix("[")?.removeSuffix("]") ?: return true
+        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true
+        return isLocalAddress(host)
+    }
+
+    /** Whether a literal IPv4/IPv6 address is loopback, private, link-local, CGNAT, unspecified or multicast. */
+    fun isLocalAddress(host: String): Boolean {
+        val v4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").find(host)
+        if (v4 != null) {
+            val (a, b) = v4.groupValues.drop(1).take(2).map { it.toInt() }
+            return a == 0 || a == 10 || a == 127 || (a == 169 && b == 254) || (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168) || (a == 100 && b in 64..127) || a >= 224
+        }
+        if (!host.contains(':')) return false
+        val h = host.lowercase()
+        if (h == "::1" || h == "::" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("ff")) return true
+        // IPv4-mapped (::ffff:127.0.0.1)
+        val mapped = h.substringAfterLast(':')
+        return h.startsWith("::ffff:") && mapped.contains('.') && isLocalAddress(mapped)
+    }
+
+    /**
+     * Where the page and its sign-in window may go: ipcheck.ing, its Firebase sign-in (firebaseapp.com / web.app),
+     * Google's and GitHub's sign-in pages, and Cloudflare's challenge. Any other page is refused (the user can open
+     * it in their own browser), so a link on the site can't take the tunnel-proxied, signed-in WebView elsewhere.
+     */
+    fun isAllowedPage(url: String?): Boolean {
+        val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase() == "about") return uri.toString() == "about:blank"
+        if (uri.scheme?.lowercase() != "https") return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.path ?: ""
+        fun under(domain: String) = host == domain || host.endsWith(".$domain")
+        if (under("ipcheck.ing")) return true
+        if (host.endsWith(".firebaseapp.com") || host.endsWith(".web.app")) return true
+        if (host in GOOGLE_SIGN_IN_HOSTS) return true
+        if (host == "github.com") return GITHUB_SIGN_IN_PATHS.any { path == it || path.startsWith("$it/") }
+        if (host == "challenges.cloudflare.com") return true
+        return false
+    }
+
+    private val GOOGLE_SIGN_IN_HOSTS = setOf(
+        "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "gds.google.com", "www.google.com", "consent.google.com",
+    )
+    private val GITHUB_SIGN_IN_PATHS = listOf("/login", "/session", "/sessions", "/auth", "/password_reset", "/settings/two_factor_authentication")
 }

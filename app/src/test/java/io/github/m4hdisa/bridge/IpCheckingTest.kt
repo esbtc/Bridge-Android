@@ -68,9 +68,45 @@ class IpCheckingTest {
         assertTrue(IpChecking.isGoogleSignIn("https://accounts.google.com/o/oauth2/v2/auth?client_id=x"))
         assertFalse(IpChecking.isGoogleSignIn("https://ipcheck.ing/"))
         assertFalse(IpChecking.isGoogleSignIn("https://accounts.google.com.evil.example/"))
-        assertTrue(IpChecking.isOwnProxy("127.0.0.1", "sing-box"))
-        assertTrue(IpChecking.isOwnProxy("127.0.0.1:41234", null))
-        assertFalse(IpChecking.isOwnProxy("ipcheck.ing", "sing-box"))
+        assertTrue(IpChecking.isOwnProxy("127.0.0.1", 41234))
+        assertTrue(IpChecking.isOwnProxy("127.0.0.1:41234", 41234))
+        assertFalse(IpChecking.isOwnProxy("127.0.0.1:41235", 41234))
+        assertFalse(IpChecking.isOwnProxy("localhost", 41234))
+        assertFalse(IpChecking.isOwnProxy("", 41234))
+        assertFalse(IpChecking.isOwnProxy(null, 41234))
+        assertFalse(IpChecking.isOwnProxy("ipcheck.ing", 41234))
+    }
+
+    @Test
+    fun localTargetsAreBlocked() {
+        assertTrue(IpChecking.isBlockedTarget("http://127.0.0.1:41234/"))
+        assertTrue(IpChecking.isBlockedTarget("http://localhost:9090/"))
+        assertTrue(IpChecking.isBlockedTarget("http://192.168.1.1/"))
+        assertTrue(IpChecking.isBlockedTarget("http://10.0.0.5/"))
+        assertTrue(IpChecking.isBlockedTarget("http://172.20.1.1/"))
+        assertTrue(IpChecking.isBlockedTarget("http://[::1]:8080/"))
+        assertTrue(IpChecking.isBlockedTarget("http://[fd00::1]/"))
+        assertTrue(IpChecking.isBlockedTarget("ws://127.0.0.1:9090/"))
+        assertTrue(IpChecking.isBlockedTarget("file:///sdcard/x"))
+        assertFalse(IpChecking.isBlockedTarget("https://ipcheck.ing/"))
+        assertFalse(IpChecking.isBlockedTarget("https://1.1.1.1/"))
+        assertFalse(IpChecking.isBlockedTarget("https://172.32.0.1/"))
+    }
+
+    @Test
+    fun navigationAllowlist() {
+        assertTrue(IpChecking.isAllowedPage("https://ipcheck.ing/"))
+        assertTrue(IpChecking.isAllowedPage("https://ipcheck.ing/__/auth/handler?x=1"))
+        assertTrue(IpChecking.isAllowedPage("https://ipcheck-ing.firebaseapp.com/__/auth/handler"))
+        assertTrue(IpChecking.isAllowedPage("https://accounts.google.com/o/oauth2/v2/auth"))
+        assertTrue(IpChecking.isAllowedPage("https://github.com/login/oauth/authorize?client_id=x"))
+        assertTrue(IpChecking.isAllowedPage("https://github.com/sessions/two-factor"))
+        assertTrue(IpChecking.isAllowedPage("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x"))
+        assertTrue(IpChecking.isAllowedPage("about:blank"))
+        assertFalse(IpChecking.isAllowedPage("https://github.com/someone/repo"))
+        assertFalse(IpChecking.isAllowedPage("https://example.com/"))
+        assertFalse(IpChecking.isAllowedPage("https://ipcheck.ing.evil.example/"))
+        assertFalse(IpChecking.isAllowedPage("http://ipcheck.ing/"))
     }
 
     @Test

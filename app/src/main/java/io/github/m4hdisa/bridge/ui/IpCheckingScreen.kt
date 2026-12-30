@@ -16,6 +16,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebStorage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -237,7 +238,19 @@ fun IpCheckingScreen(exitIp: String?, onScore: (ip: String, score: Int) -> Unit,
                 val url = request.url
                 if (IpChecking.isGoogleSignIn(url.toString())) googleHint = true
                 // Only web pages, in here: other links (apps, mail, intent://) would leave the tunnel.
-                return url.scheme != "https" && url.scheme != "http"
+                if (url.scheme != "https" && url.scheme != "http") return true
+                // Only ipcheck.ing and its sign-in (IpChecking.isAllowedPage) in this signed-in, proxied WebView.
+                if (request.isForMainFrame && !IpChecking.isAllowedPage(url.toString())) {
+                    noteFailure(IpChecking.failureLine(url.toString(), "blocked"))
+                    return true
+                }
+                return false
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // Nothing to this phone (Bulldozer's local ports) or a local network, from the page or the sign-in.
+                if (!IpChecking.isBlockedTarget(request.url?.toString())) return null
+                return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -262,7 +275,7 @@ fun IpCheckingScreen(exitIp: String?, onScore: (ip: String, score: Int) -> Unit,
             override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
                 // sing-box's local port asks for its password (407): only that port gets it, every time it asks,
                 // unless it keeps refusing it (a wrong password would loop).
-                val own = IpChecking.isOwnProxy(host, realm)
+                val own = session != null && IpChecking.isOwnProxy(host, session.proxy.port)
                 if (own && asks.allow(SystemClock.elapsedRealtime())) {
                     handler.proceed(session?.proxy?.user, session?.proxy?.secret)
                 } else {
@@ -411,6 +424,26 @@ fun IpCheckingScreen(exitIp: String?, onScore: (ip: String, score: Int) -> Unit,
                         height = 32.dp,
                     )
                     Text(stringResource(R.string.ipchecking_browser_note), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+                    // Signs out of ipcheck.ing (and Google/GitHub in here): every cookie, storage and cache of this WebView.
+                    OutlineButton(
+                        stringResource(R.string.ipchecking_signout),
+                        {
+                            popup = null
+                            runCatching {
+                                CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush() }
+                                WebStorage.getInstance().deleteAllData()
+                                web?.clearCache(true)
+                                web?.clearHistory()
+                                web?.clearFormData()
+                            }
+                            score = null
+                            failures = emptyList()
+                            if (!lost && !released) web?.loadUrl(IpChecking.HOME)
+                        },
+                        Modifier.fillMaxWidth(),
+                        icon = Icons.Trash2,
+                        height = 32.dp,
+                    )
                 }
             } else {
                 Column(Modifier.fillMaxWidth().weight(1f).padding(12.dp)) {

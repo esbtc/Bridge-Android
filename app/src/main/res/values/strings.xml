@@ -678,4 +678,5 @@
     <string name="vpn_revoked">The VPN was turned off: another VPN app took over, or it was switched off in Android\'s settings.</string>
     <string name="vpn_revoked_kill">The VPN was turned off: another VPN app took over, or it was switched off in Android\'s settings. The kill switch can\'t block anything now, so apps use your own line.</string>
     <string name="core_stopped">The connection\'s core stopped unexpectedly. Connect again.</string>
+    <string name="ipchecking_signout">Sign out &amp; clear ipcheck.ing data</string>
 </resources>

@@ -673,4 +673,5 @@
     <string name="vpn_revoked">VPN خاموش شد: برنامه‌ی VPN دیگری جایش را گرفت، یا در تنظیمات اندروید خاموش شد.</string>
     <string name="vpn_revoked_kill">VPN خاموش شد: برنامه‌ی VPN دیگری جایش را گرفت، یا در تنظیمات اندروید خاموش شد. کلید قطع اضطراری حالا چیزی را مسدود نمی‌کند، پس برنامه‌ها از اینترنت خودتان می‌روند.</string>
     <string name="core_stopped">هسته‌ی اتصال ناگهان متوقف شد. دوباره وصل شوید.</string>
+    <string name="ipchecking_signout">خروج و پاک کردن داده‌های ipcheck.ing</string>
 </resources>
