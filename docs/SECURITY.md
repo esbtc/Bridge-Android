@@ -26,7 +26,8 @@ https://github.com/esbtc/Bridge-Android/issues.
 - **Public exit pool trust.** Public configs come from third-party lists. Their operators can see and change
   unencrypted traffic, log what you visit, and report fake quality scores about themselves. The pool limits how
   much of the list one host or subnet can fill, leaves out configs that skip certificate checks or point at
-  private addresses, and treats scores as broad bands rather than exact ranks, but none of that makes a public
+  private addresses, and treats scores as broad bands rather than exact ranks (inside a band the ping
+  measured here decides, so a faked perfect score cannot buy a fixed first place), but none of that makes a public
   exit trustworthy. Use HTTPS, and don't sign in to important accounts through a public exit.
 - **Storage.** Your configs, subscription URLs, account/API keys, starred exits and the pinned public exit are
   encrypted with a key in the Android Keystore (AES-GCM); older plain copies are moved over on first start.

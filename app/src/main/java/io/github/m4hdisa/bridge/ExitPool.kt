@@ -169,9 +169,11 @@ object PoolList {
             }
         }
         // The score is the exit's own report (ip-api over plain HTTP through the exit itself), so it
-        // only sorts into broad bands, shuffled inside each: faking a perfect score wins no fixed place.
+        // only sorts into broad bands: faking a perfect score wins no place in a cleaner band.
+        // Inside a band the measured ping decides (fastest first); unmeasured ones go last in the
+        // band, shuffled, so they still get tried.
         val ranked = good.groupBy { scoreBand(seen[it.key]?.score) }.entries.sortedByDescending { it.key }
-            .flatMap { (_, band) -> band.shuffled(random) }
+            .flatMap { (_, band) -> bySpeed(band, { seen[it.key]?.ms ?: 0 }, random) }
         good.clear(); good += ranked
         flagged.shuffle(random)
         fresh.shuffle(random)
@@ -188,14 +190,20 @@ object PoolList {
     }
 
     /**
-     * Among exits that answered, the ones to use first: the cleanest band first, shuffled inside
-     * it. The score is self-reported by the exit (see order), so an exact ranking would let an
-     * operator who fakes a perfect score always be picked; a band keeps the signal, not the crown.
-     * (`ms` is kept for the callers' sake; speed no longer ranks inside a band.)
+     * Among exits that answered, the ones to use first: the cleanest band first, fastest measured
+     * ping first inside it. The score is self-reported by the exit (see order), so an exact score
+     * ranking would let an operator who fakes a perfect score always be picked; a band keeps the
+     * signal, not the crown, and the ping inside it is measured here, not reported by the exit.
      */
     fun <T> best(found: List<T>, score: (T) -> Int?, ms: (T) -> Int, random: java.util.Random = java.util.Random()): List<T> =
         found.groupBy { scoreBand(score(it)) }.entries.sortedByDescending { it.key }
-            .flatMap { (_, band) -> band.shuffled(random) }
+            .flatMap { (_, band) -> bySpeed(band, ms, random) }
+
+    /** Fastest measured first; no measurement (`ms` <= 0) goes last, shuffled among themselves. */
+    private fun <T> bySpeed(band: List<T>, ms: (T) -> Int, random: java.util.Random): List<T> {
+        val (measured, unmeasured) = band.partition { ms(it) > 0 }
+        return measured.sortedBy { ms(it) } + unmeasured.shuffled(random)
+    }
 
     /** Whether an exit that answered is one to keep: from the chosen country, when one is. */
     fun fits(report: IpCheck.Report?, country: String): Boolean = report != null && (country.isEmpty() || report.country.equals(country, ignoreCase = true))

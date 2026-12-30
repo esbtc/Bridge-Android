@@ -75,11 +75,14 @@ class PoolListTest {
         val c = IpCheck.Report("3", "DE", hosting = true, proxy = false)
         val d = IpCheck.Report("4", "DE", hosting = false, proxy = false)
         val found = listOf(a to 300, b to 900, c to 100, d to 400)
-        // Bands, not exact scores (the score is the exit's own report): the clean band first,
-        // shuffled inside it, so neither order inside a band is promised.
+        // Bands, not exact scores (the score is the exit's own report): the clean band first even
+        // though a poor-band exit is faster; inside a band the measured ping decides.
         val best = PoolList.best(found, { it.first.score }, { it.second }, java.util.Random(1)).map { it.first.ip }
-        assertEquals(setOf("4", "2"), best.take(2).toSet())
-        assertEquals(setOf("3", "1"), best.drop(2).toSet())
+        assertEquals(listOf("4", "2"), best.take(2))
+        assertEquals(listOf("3", "1"), best.drop(2))
+        // No measurement goes last in its band, however clean.
+        val unmeasured = PoolList.best(found + (d to 0), { it.first.score }, { it.second }, java.util.Random(1)).map { it.first.ip }
+        assertEquals(listOf("4", "2", "4"), unmeasured.take(3))
         assertEquals(2, PoolList.scoreBand(100))
         assertEquals(1, PoolList.scoreBand(50))
         assertEquals(0, PoolList.scoreBand(49))
