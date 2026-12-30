@@ -15,6 +15,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -239,7 +240,7 @@ func TestGatewayProxies(t *testing.T) {
 
 func TestRegisterLegacyKey(t *testing.T) {
 	var got map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Api-Key made-up-key" || r.URL.Path != "/api/v1/request/awg/" {
 			t.Errorf("request %s %v", r.URL.Path, r.Header)
 		}
@@ -247,7 +248,7 @@ func TestRegisterLegacyKey(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"config": vpnLink(apiServerJSON(), true)})
 	}))
 	defer srv.Close()
-	r := &registrar{client: srv.Client()}
+	r := &registrar{client: srv.Client(), allowLocal: true}
 	key := map[string]any{"config_version": 1.0, "api_endpoint": srv.URL + "/api/v1/request/awg/", "protocol": "awg", "name": "AmneziaFree IR", "api_key": "made-up-key"}
 	server, private, err := r.register(context.Background(), key, attempt{})
 	if err != nil {
@@ -284,5 +285,37 @@ func TestGatewayCaptcha(t *testing.T) {
 	checkRegistered(t, server, private)
 	if again != private || f.got["public_key"] != firstPublic || f.got["captcha_id"] != "c-1" || f.got["captcha_solution"] != "1234" {
 		t.Fatalf("second try sent %v", f.got)
+	}
+}
+
+// A legacy key's API address must be https and out on the internet; its redirects stay on its host.
+func TestLegacyEndpointIsChecked(t *testing.T) {
+	r := &registrar{client: http.DefaultClient}
+	for _, bad := range []string{
+		"http://api.example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.1/x", "https://192.168.1.1/x",
+		"https://169.254.169.254/latest", "https://[::1]/x", "https://[fe80::1]/x", "https://100.64.0.1/x", "https://user:pw@api.example.com/x", "file:///etc/passwd",
+	} {
+		if _, err := r.checkLegacyEndpoint(bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+	if _, err := r.checkLegacyEndpoint("https://api.example.com/api/v1/request/awg/"); err != nil {
+		t.Errorf("a normal address was refused: %v", err)
+	}
+	var hits int
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits++ }))
+	defer other.Close()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+"/steal", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	r = &registrar{client: srv.Client(), allowLocal: true}
+	if _, err := r.legacyConfig(context.Background(), srv.URL+"/x", "made-up-key", "pub"); err == nil || hits != 0 {
+		t.Fatalf("a redirect to another host was followed (%v, %d)", err, hits)
+	}
+	for ip, want := range map[string]bool{"8.8.8.8": true, "10.1.2.3": false, "198.18.0.5": false, "100.100.1.1": false, "2001:4860::8888": true, "::1": false} {
+		if publicAddress(net.ParseIP(ip)) != want {
+			t.Errorf("publicAddress(%s) != %v", ip, want)
+		}
 	}
 }

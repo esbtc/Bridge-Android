@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -108,6 +109,11 @@ func list(v string) []string {
 // ParseConfig reads a .conf as wg-quick and the AmneziaVPN app write it. Settings only wg-quick
 // uses (ListenPort, Table, PostUp, SaveConfig...) are left out.
 func ParseConfig(text string) (*Config, error) {
+	for _, r := range text {
+		if (r < ' ' && r != '\n' && r != '\r' && r != '\t') || r == 0x7f {
+			return nil, errors.New("the config has control characters in it")
+		}
+	}
 	c := &Config{MTU: 1280}
 	obf := map[string]string{}
 	section := ""
@@ -125,6 +131,9 @@ func ParseConfig(text string) (*Config, error) {
 		}
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			section = strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
+			if section != "interface" && section != "peer" {
+				return nil, fmt.Errorf("the config has an unknown section [%s]", section)
+			}
 			if section == "peer" {
 				c.Peers = append(c.Peers, Peer{})
 				peer = &c.Peers[len(c.Peers)-1]
@@ -232,6 +241,13 @@ func ParseConfig(text string) (*Config, error) {
 	if len(c.Peers) == 0 {
 		return nil, errors.New("the config has no [Peer]")
 	}
+	// One server per config: a second [Peer] (with narrower AllowedIPs, say) would take traffic the user can't see.
+	if len(c.Peers) > 1 {
+		return nil, errors.New("the config has more than one [Peer]; only one server per config is supported")
+	}
+	if err := checkObfuscation(obf); err != nil {
+		return nil, err
+	}
 	for i := range c.Peers {
 		p := &c.Peers[i]
 		if p.PublicKey == nil || p.Endpoint == "" {
@@ -283,4 +299,39 @@ func (c *Config) UAPI(endpoints []string) string {
 		}
 	}
 	return b.String()
+}
+
+// numberLimits are the sane bounds of AmneziaWG's junk and padding settings.
+var numberLimits = map[string][2]uint64{
+	"jc": {0, 128}, "jmin": {0, 1280}, "jmax": {0, 1280},
+	"s1": {0, 1500}, "s2": {0, 1500}, "s3": {0, 1500}, "s4": {0, 1500},
+}
+
+var tagChain = regexp.MustCompile(`^(?:\s*<[a-z]{1,3}(?:\s+[0-9A-Za-z]+)?>)+\s*$`)
+
+// checkObfuscation refuses AmneziaWG settings out of their bounds, before amneziawg-go sees them.
+func checkObfuscation(obf map[string]string) error {
+	for k, lim := range numberLimits {
+		v, ok := obf[k]
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 32)
+		if err != nil || n < lim[0] || n > lim[1] {
+			return fmt.Errorf("%s %q is out of range (%d-%d)", strings.ToUpper(k[:1])+k[1:], v, lim[0], lim[1])
+		}
+	}
+	if a, b := obf["jmin"], obf["jmax"]; a != "" && b != "" {
+		x, _ := strconv.ParseUint(a, 10, 32)
+		y, _ := strconv.ParseUint(b, 10, 32)
+		if y != 0 && x > y {
+			return errors.New("Jmin is larger than Jmax")
+		}
+	}
+	for _, k := range []string{"i1", "i2", "i3", "i4", "i5"} {
+		if v, ok := obf[k]; ok && (len(v) > 16384 || !tagChain.MatchString(v)) {
+			return fmt.Errorf("%s isn't an AmneziaWG tag chain", strings.ToUpper(k))
+		}
+	}
+	return nil
 }

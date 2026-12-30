@@ -279,7 +279,7 @@ object Xray {
     class Entry(val port: Int, val outbound: JSONObject, val relayPort: Int? = null)
 
     /**
-     * One local SOCKS port per server, with a password so other apps on the phone can't use it (none when `user` is empty: OwnRelay's relay);
+     * One local SOCKS port per server, with a password so other apps on the phone can't use it (none when `user` is empty, for tests);
      * each port is routed to its own outbound. Xray's own connections leave outside the VPN,
      * because Bridge itself is left out of it.
      */
@@ -326,7 +326,12 @@ object Xray {
             outbounds.put(JSONObject().put("tag", "relay-out-$i").put("protocol", "freedom").also { via(it) })
             rules.put(JSONObject().put("inboundTag", JSONArray().put("relay-in-$i")).put("outboundTag", "relay-out-$i"))
         }
-        through?.let { p -> outbounds.put(JSONObject().put("tag", "through").put("protocol", "socks").put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().put("address", "127.0.0.1").put("port", p))))) }
+        through?.let { p ->
+            val upstream = JSONObject().put("address", "127.0.0.1").put("port", p)
+            // A port of Bulldozer's own asks for its local password (LocalSocks).
+            if (LocalSocks.needsAuth(p)) upstream.put("users", JSONArray().put(JSONObject().put("user", LocalSocks.user).put("pass", LocalSocks.pass)))
+            outbounds.put(JSONObject().put("tag", "through").put("protocol", "socks").put("settings", JSONObject().put("servers", JSONArray().put(upstream))))
+        }
         // Xray writes its log to its output, which Bridge copies into the connection log.
         return JSONObject()
             // At "info" (the detailed log) every connection is written too.

@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -168,15 +169,27 @@ func connect(c *Config, port int, relay string) error {
 // open brings the tunnel up in its own network stack.
 func open(ctx context.Context, c *Config, relay string) (*tunnel, error) {
 	endpoints := make([]string, len(c.Peers))
+	alts := make([][]string, len(c.Peers))
 	for i, p := range c.Peers {
 		host, portText, _ := net.SplitHostPort(p.Endpoint)
-		lc, cancel := context.WithTimeout(ctx, 15*time.Second)
-		ips, err := lookup(lc, host)
+		lc, cancel := context.WithTimeout(ctx, 20*time.Second)
+		var ips []string
+		var err error
+		if relay != "" {
+			// Through a relay the name is looked up through it too (DNS over HTTPS inside the relay), never on
+			// this network, which would see the server's name and could answer with a made-up address.
+			ips, err = lookupVia(lc, relay, host)
+		} else {
+			ips, err = lookup(lc, host)
+		}
 		cancel()
 		if err != nil || len(ips) == 0 {
 			return nil, fmt.Errorf("couldn't find the server %s: %v", host, err)
 		}
-		endpoints[i] = net.JoinHostPort(ips[0], portText)
+		for _, ip := range ips {
+			alts[i] = append(alts[i], net.JoinHostPort(ip, portText))
+		}
+		endpoints[i] = alts[i][0]
 	}
 	var local []netip.Addr
 	for _, a := range c.Addresses {
@@ -204,28 +217,75 @@ func open(ctx context.Context, c *Config, relay string) (*tunnel, error) {
 		kind = "AmneziaWG"
 	}
 	say("SERVER %s", jsonText(map[string]any{"kind": kind, "endpoint": endpoints[0]}))
-	return &tunnel{dev: dev, net: tnet, local: local}, nil
+	return &tunnel{dev: dev, net: tnet, local: local, peerKeys: peerKeys(c), alts: alts}, nil
 }
 
 type tunnel struct {
 	dev   *device.Device
 	net   *netstack.Net
 	local []netip.Addr
+	// peerKeys are the peers' public keys (hex, as the UAPI takes them); alts every address their names had.
+	peerKeys []string
+	alts     [][]string
+}
+
+func peerKeys(c *Config) []string {
+	out := make([]string, len(c.Peers))
+	for i, p := range c.Peers {
+		out[i] = hex.EncodeToString(p.PublicKey)
+	}
+	return out
+}
+
+// nextEndpoint moves each peer whose name had more than one address on to the next one, for a server that
+// hasn't answered on the first; it says which address it moved to.
+func (t *tunnel) nextEndpoint(round int) []string {
+	var moved []string
+	for i, a := range t.alts {
+		if len(a) < 2 {
+			continue
+		}
+		to := a[round%len(a)]
+		if err := t.dev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n", t.peerKeys[i], to)); err == nil {
+			moved = append(moved, to)
+		}
+	}
+	return moved
 }
 
 // watchHandshake says when the server first answers (or that it hasn't yet), for the log only: the
 // port is offered at once, so a server that answers late still works.
 func (t *tunnel) watchHandshake(ctx context.Context, relayed bool) {
 	wait := 20 * time.Second
+	step := 7 * time.Second
 	if relayed {
 		wait = 30 * time.Second
+		step = 10 * time.Second
 	}
-	until := time.Now().Add(wait)
+	most := 1
+	for _, a := range t.alts {
+		if len(a) > most {
+			most = len(a)
+		}
+	}
+	// Every address the server's name has gets its turn, each for `step`, before it is said to be silent.
+	if d := time.Duration(most) * step; d > wait {
+		wait = d
+	}
+	began := time.Now()
+	until := began.Add(wait)
+	round := 0
 	for time.Now().Before(until) && ctx.Err() == nil {
 		state, err := t.dev.IpcGet()
 		if err == nil && handshakeDone(state) {
 			say("CONNECTED")
 			return
+		}
+		if most > 1 && time.Since(began) > time.Duration(round+1)*step && round+1 < most {
+			round++
+			if moved := t.nextEndpoint(round); len(moved) > 0 {
+				say("NOTE no answer yet; trying the server's next address %s", strings.Join(moved, ", "))
+			}
 		}
 		time.Sleep(500 * time.Millisecond)
 	}

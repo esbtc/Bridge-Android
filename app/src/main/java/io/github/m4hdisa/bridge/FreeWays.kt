@@ -20,11 +20,18 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 
-/** An open tunnel: its local SOCKS port, what runs it, and how to end it. */
-class Opened(val port: Int, private val process: Process? = null, private val check: (() -> Boolean)? = null, private val close: () -> Unit) {
+/**
+ * An open tunnel: its local SOCKS port, what runs it, and how to end it. `authed`: the port asks for Bulldozer's
+ * local password (LocalSocks), so whatever goes through it gives it.
+ */
+class Opened(val port: Int, private val process: Process? = null, private val check: (() -> Boolean)? = null, val authed: Boolean = false, private val close: () -> Unit) {
+    init {
+        if (authed) LocalSocks.mark(port)
+    }
+
     val alive get() = check?.invoke() ?: (process == null || Programs.exitCode(process) == null)
 
-    fun stop() = runCatching { close() }.let {}
+    fun stop() = runCatching { close() }.let { if (authed) LocalSocks.unmark(port) }
 }
 
 /** Running Bridge's helper programs, the same on every Android version it supports. */
@@ -35,7 +42,43 @@ object Programs {
         null
     }
 
-    fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    private val issued = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
+    /**
+     * A port free on 127.0.0.1 now, for a program to listen on. Not one handed out in the last minute, so two
+     * programs started at once never get the same one; a port handed out afresh asks for no password until its
+     * program is up (LocalSocks). The program itself fails when another app took the port meanwhile, and is then
+     * started again on another (see retryOnPortTaken).
+     */
+    fun freePort(): Int {
+        val now = System.currentTimeMillis()
+        issued.entries.removeIf { now - it.value > 60_000 }
+        repeat(20) {
+            val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+            if (issued.putIfAbsent(port, now) == null) {
+                LocalSocks.unmark(port)
+                return port
+            }
+        }
+        return ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }.also { LocalSocks.unmark(it) }
+    }
+
+    /** Whether a program's error says its port was taken (by another app between freePort and its start). */
+    fun portTaken(message: String?): Boolean = message != null && (message.contains("address already in use", ignoreCase = true) || message.contains("EADDRINUSE"))
+
+    /** Runs `start` on a fresh port, again on another one (up to three times) when the port turned out to be taken. */
+    fun <T> retryOnPortTaken(start: (Int) -> T): T {
+        var last: Exception? = null
+        repeat(3) {
+            try {
+                return start(freePort())
+            } catch (e: IOException) {
+                if (!portTaken(e.message)) throw e
+                last = e
+            }
+        }
+        throw last ?: IOException("no free port")
+    }
 
     /** Waits up to `ms`, in short steps, until `over`. */
     fun pause(ms: Long, over: () -> Boolean) {
@@ -87,6 +130,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val apart: String? = null,
         val progress: (Int, String) -> Unit = { _, _ -> },
         val cancelled: () -> Boolean,
+        /** Firefox VPN's core goes inside this one and can't give the local password: its port asks for none (LocalSocks). */
+        val openPort: Boolean = false,
     )
 
     /** The network's own API didn't answer, so there was no server to try. */
@@ -98,9 +143,11 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
     fun stop() {
         for (p in running) p.destroy()
         running.clear()
+        // Geph's configs hold the account code; none is left once its programs are stopped.
+        File(context.filesDir, "geph").listFiles { f -> f.name.endsWith(".json") }?.forEach { it.delete() }
     }
 
-    private fun run(args: List<String>, env: Map<String, String> = emptyMap(), onLine: (String) -> Unit): Process {
+    private fun run(args: List<String>, env: Map<String, String> = emptyMap(), openPort: Boolean = false, onLine: (String) -> Unit): Process {
         dir.mkdirs()
         val builder = ProcessBuilder(args).directory(dir).redirectErrorStream(true)
         // Go looks for certificates in Linux folders; Android keeps them here.
@@ -108,6 +155,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         builder.environment()["HOME"] = dir.path
         builder.environment()["TMPDIR"] = context.cacheDir.path
         builder.environment().putAll(env)
+        // A port that asks for no password (for Firefox VPN's core, which can't give it): the program isn't given one.
+        if (openPort) LocalSocks.env().keys.forEach { builder.environment().remove(it) }
         val p = builder.start()
         running += p
         Thread {
@@ -123,9 +172,9 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
     }
 
     /** libfree.so prints one JSON event a line. */
-    private fun runFree(args: List<String>, tag: String, onEvent: (JSONObject) -> Unit): Process {
+    private fun runFree(args: List<String>, tag: String, openPort: Boolean = false, onEvent: (JSONObject) -> Unit): Process {
         if (!exe.exists()) throw IOException("this build has no libfree.so")
-        return run(listOf(exe.path) + args) { line ->
+        return run(listOf(exe.path) + args, openPort = openPort) { line ->
             val e = runCatching { JSONObject(line) }.getOrNull() ?: return@run note("[$tag] $line")
             if (e.optString("type") == "log") note("[$tag] ${e.optString("text")}")
             onEvent(e)
@@ -208,7 +257,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
             signInThrough?.let { addAll(listOf("--api-proxy", "127.0.0.1:$it")) }
         }
         val said = LinkedBlockingQueue<Any>()
-        val p = runFree(args, kind.id) { e ->
+        val p = runFree(args, kind.id, o.openPort) { e ->
             when (e.optString("type")) {
                 "locations" -> keepPlaces(kind, e)
                 "ready" -> said.offer(true)
@@ -218,7 +267,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val until = System.currentTimeMillis() + READY_MS
         while (true) {
             val answer = said.poll(150, TimeUnit.MILLISECONDS)
-            if (answer == true) return Opened(port, p) { end(p) }
+            // libfree.so's port asks for the local password (LocalSocks).
+            if (answer == true) return Opened(port, p, authed = !o.openPort) { end(p) }
             val ended = Programs.exitCode(p) != null
             if (answer == null && !ended && !o.cancelled() && System.currentTimeMillis() < until) continue
             // Its reason may come just after it ended.
@@ -305,7 +355,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val tail = ArrayDeque<String>()
         val crash = AtomicReference("")
         val args = listOf("--port", "$port", "--timeout", "${LANTERN_READY_MS / 1000}s") + (if (location.isNotEmpty()) listOf("--country", location) else emptyList()) +
-            (o.through?.let { listOf("--through", "127.0.0.1:$it") } ?: emptyList())
+            (o.through?.let { listOf("--through", "127.0.0.1:$it") + if (LocalSocks.needsAuth(it)) listOf("--through-auth") else emptyList() } ?: emptyList())
         val p = runLantern(args) { line ->
             if (line.isNotBlank() && !line.startsWith("BRIDGE-LANTERN ")) synchronized(tail) {
                 tail.addLast(line.trim())
@@ -388,7 +438,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val problem = AtomicReference("")
         val args = listOf(Proton.exe(context).path, "connect", "--port", "$port", "--data", Proton.dir(context).path) + (if (location.isNotEmpty()) listOf("--country", location) else emptyList()) + Proton.proxyArgs(route) +
             (through?.let { listOf("--relay", "127.0.0.1:$it") } ?: emptyList())
-        val p = run(args) { line ->
+        val p = run(args, openPort = o.openPort) { line ->
             val t = line.removePrefix("BRIDGE-PROTON ")
             when {
                 t.startsWith("READY") -> {
@@ -405,7 +455,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         }
         val until = System.currentTimeMillis() + PROTON_READY_MS
         while (System.currentTimeMillis() < until && !o.cancelled() && Programs.exitCode(p) == null) {
-            if (ready.get() && Net.pingThroughSocks(port, 10_000)) return Opened(port, p) { end(p) }
+            // libproton.so's port asks for the local password (LocalSocks).
+            if (ready.get() && Net.pingThroughSocks(port, 10_000)) return Opened(port, p, authed = !o.openPort) { end(p) }
             Thread.sleep(250)
         }
         val ended = Programs.exitCode(p) != null
@@ -485,7 +536,8 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val xrayLog = File(context.cacheDir, "$name.log")
         xrayLog.delete()
         val xray = XrayProcess(context, name)
-        val config = Xray.config(listOf(Xray.Entry(port, Browsec.outbound(s, ip))), "", "", through = o.through)
+        val config = if (o.openPort) Xray.config(listOf(Xray.Entry(port, Browsec.outbound(s, ip))), "", "", through = o.through)
+        else Xray.config(listOf(Xray.Entry(port, Browsec.outbound(s, ip))), LocalSocks.user, LocalSocks.pass, through = o.through)
         try {
             xray.start(config, port, xrayLog)
         } catch (e: IOException) {
@@ -497,7 +549,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
             if (Net.pingThroughSocks(port, 8_000)) {
                 Browsec.keepLast(context, s)
                 note("Browsec: connected to ${s.host} (local SOCKS $port)")
-                return Opened(port, check = { xray.running }) {
+                return Opened(port, check = { xray.running }, authed = !o.openPort) {
                     xray.stop()
                     xrayLog.delete()
                 }
@@ -539,11 +591,22 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
         val env = buildMap {
             put("RUST_LOG", "geph5_client=warn")
             through?.let { put("GEPH_UPSTREAM_SOCKS5", "127.0.0.1:$it") }
+            // A port of Bulldozer's own asks for its local password (LocalSocks; Bulldozer's patch, native/geph).
+            if (LocalSocks.needsAuth(through)) {
+                put("GEPH_UPSTREAM_SOCKS5_USER", LocalSocks.user)
+                put("GEPH_UPSTREAM_SOCKS5_PASS", LocalSocks.pass)
+            }
         }
         val quiet = AtomicInteger()
-        return run(listOf(gephExe.path, "--config", file.path), env) { line ->
+        val p = run(listOf(gephExe.path, "--config", file.path), env) { line ->
             if (quiet.incrementAndGet() <= GEPH_LOG_LINES) note("[geph] ${line.take(300)}")
         }
+        // The config holds the account code: it goes as soon as this Geph has ended.
+        Thread {
+            runCatching { p.waitFor() }
+            file.delete()
+        }.apply { isDaemon = true }.start()
+        return p
     }
 
     private fun waitForSocket(path: String, p: Process, ms: Long, o: Options) {
@@ -790,7 +853,7 @@ class FreeWays(private val context: Context, private val note: (String) -> Unit)
                 Programs.pause(wait) { over() || failed.get() > 0 }
                 try {
                     if (over()) throw IOException("not needed")
-                    val mine = Options(null, null, o.apart, o.progress) { over() }
+                    val mine = Options(null, null, o.apart, o.progress, cancelled = { over() })
                     val opened = startTor(way, country, mine, until - System.currentTimeMillis())
                     if (won.compareAndSet(false, true)) {
                         saveState { put("last", way.name) }
@@ -971,6 +1034,11 @@ object Tor {
         // Tunnels that carry it may let only the web's ports out.
         if (through != null) {
             add("Socks5Proxy 127.0.0.1:$through")
+            // A port of Bulldozer's own asks for its local password (LocalSocks).
+            if (LocalSocks.needsAuth(through)) {
+                add("Socks5ProxyUsername ${LocalSocks.user}")
+                add("Socks5ProxyPassword ${LocalSocks.pass}")
+            }
             add("ReachableAddresses *:443,*:80,*:8443,*:8080")
         }
         if (bridges.isNotEmpty()) {

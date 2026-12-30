@@ -44,7 +44,8 @@ object RealTest {
         val entries = group.map { (_, o) -> Xray.Entry(Programs.freePort(), o, if (Xray.needsRelay(o)) Programs.freePort() else null) }
         val xray = XrayProcess(context, "xray-test")
         try {
-            xray.start(Xray.config(entries, "", ""), entries.first().port, log)
+            // The test ports ask for the local password too (LocalSocks); Net gives it.
+            xray.start(Xray.config(entries, LocalSocks.user, LocalSocks.pass), entries.first().port, log)
         } catch (e: Exception) {
             xray.stop()
             if (group.size == 1) {

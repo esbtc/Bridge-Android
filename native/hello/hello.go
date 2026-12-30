@@ -97,17 +97,8 @@ func reply(c net.Conn, code byte) error {
 // socksRequest does the server side of a SOCKS5 CONNECT, up to its reply.
 func socksRequest(c net.Conn) (netip.AddrPort, error) {
 	none := netip.AddrPort{}
-	head := make([]byte, 2)
-	if _, err := io.ReadFull(c, head); err != nil {
-		return none, err
-	}
-	if head[0] != 5 {
-		return none, errors.New("not SOCKS5")
-	}
-	if _, err := io.ReadFull(c, make([]byte, head[1])); err != nil {
-		return none, err
-	}
-	if _, err := c.Write([]byte{5, 0}); err != nil {
+	// Only Bulldozer gets in: its local password (localauth.go).
+	if err := acceptGreeting(c); err != nil {
 		return none, err
 	}
 	req := make([]byte, 4)

@@ -24,6 +24,9 @@ object CaCerts {
     fun apply(context: Context, env: MutableMap<String, String>) {
         env["SSL_CERT_DIR"] = listOf(APEX, SYSTEM).filter { File(it).isDirectory }.ifEmpty { listOf(SYSTEM) }.joinToString(":")
         file(context)?.let { env["SSL_CERT_FILE"] = it.path }
+        // Every helper program is started through here: its local SOCKS ports ask for Bulldozer's local password,
+        // and it gives the password to the ports of Bulldozer's it goes through (see LocalSocks).
+        env.putAll(LocalSocks.env())
     }
 
     @Synchronized

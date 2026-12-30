@@ -1208,7 +1208,14 @@ class AppModel(context: Context) {
         val keys = ipKeys
         // Whatever way or config is in use, through the tunnel itself: the sources see the exit's own address.
         work.execute {
-            val report = runCatching { IpCheck.check({ url -> runCatching { Net.through(session.proxy, url, 10_000) }.getOrNull()?.takeIf { it.ok }?.body }, keys = keys) }.getOrNull()
+            val report = runCatching {
+                IpCheck.check(
+                    { url -> runCatching { Net.through(session.proxy, url, 10_000) }.getOrNull()?.takeIf { it.ok }?.body },
+                    keys = keys,
+                    // The user's keys in headers, over https only (Net.through refuses them otherwise).
+                    getWith = { url, headers -> runCatching { Net.through(session.proxy, url, 10_000, headers) }.getOrNull()?.takeIf { it.ok }?.body },
+                )
+            }.getOrNull()
             report?.let { r -> ipReports[r.ip] = r; ip?.let { ipReports[it] = r } }
             ui {
                 ipChecking = false
@@ -1573,14 +1580,16 @@ class AppModel(context: Context) {
             return
         }
         val link = Amnezia.toLink(text, name)
-        val ok = Amnezia.isConf(text) && runCatching { Amnezia.parse(link) }.isSuccess
-        if (!ok) {
-            say(R.string.conf_invalid)
+        // Checked line by line, one [Peer] only (ConfCheck); the reason is shown when it is refused.
+        val checked = if (Amnezia.isConf(text)) runCatching { Amnezia.parse(link); Amnezia.summary(text) } else Result.failure(LinkException(""))
+        val summary = checked.getOrElse { e ->
+            if (e.message.isNullOrBlank()) say(R.string.conf_invalid) else say(R.string.conf_invalid_why, e.message!!.take(200))
             return
         }
         val added = store.addLinks(listOf(link))
         reload()
-        if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
+        // What will be used: the kind, the server, the addresses and the routes.
+        if (added > 0) say(R.string.conf_added, summary) else say(R.string.added_none)
     }
 
     /**
@@ -1596,7 +1605,9 @@ class AppModel(context: Context) {
                 result.onSuccess { outcome ->
                     when (outcome) {
                         is AmneziaKey.Outcome.Added -> {
-                            val added = store.addLinks(outcome.links)
+                            // Each generated config is read once more as it will be used (ConfCheck); one that fails isn't kept.
+                            val good = outcome.links.filter { runCatching { Amnezia.parse(it) }.isSuccess }
+                            val added = store.addLinks(good)
                             reload()
                             if (added > 0) say(R.string.added_servers, added) else say(R.string.added_none)
                         }

@@ -32,6 +32,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -210,12 +211,22 @@ type registrar struct {
 	gateway  string
 	storages []string
 	pem      string
+	// legacy asks a config_version 1 key's own API: https only, never an address on this phone or its local
+	// network (each address a name has is checked before it is dialled), no redirects to another host.
+	legacy *http.Client
+	// allowLocal lets tests use a server on this computer.
+	allowLocal bool
 }
 
 func newRegistrar(via, uuid string) (*registrar, error) {
 	var dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	if via != "" {
-		d, err := proxy.SOCKS5("tcp", via, nil, &net.Dialer{Timeout: 15 * time.Second})
+		var auth *proxy.Auth
+		if localAuthOn() {
+			// x/net/proxy offers no password and the password both; the port picks.
+			auth = &proxy.Auth{User: localUser, Password: localPass}
+		}
+		d, err := proxy.SOCKS5("tcp", via, auth, &net.Dialer{Timeout: 15 * time.Second})
 		if err != nil {
 			return nil, err
 		}
@@ -243,7 +254,78 @@ func newRegistrar(via, uuid string) (*registrar, error) {
 		}
 	}
 	t := &http.Transport{DialContext: dial, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
-	return &registrar{client: &http.Client{Transport: t, Timeout: 40 * time.Second}, uuid: uuid, gateway: gatewayURL, storages: proxyStorages, pem: gatewayPEM}, nil
+	safe := dial
+	if via == "" {
+		safe = publicDial
+	}
+	lt := &http.Transport{DialContext: safe, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
+	legacy := &http.Client{Transport: lt, Timeout: 40 * time.Second}
+	return &registrar{client: &http.Client{Transport: t, Timeout: 40 * time.Second}, legacy: legacy, uuid: uuid, gateway: gatewayURL, storages: proxyStorages, pem: gatewayPEM}, nil
+}
+
+// publicAddress: whether an address is out on the internet, not this phone, its local network, or a reserved range.
+func publicAddress(ip net.IP) bool {
+	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() || ip.IsUnspecified() || ip.IsInterfaceLocalMulticast() {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		// 0/8, 100.64/10 (carrier NAT), 192.0.0/24, 198.18/15 (benchmarks, and sing-box's made-up answers), 240/4.
+		switch {
+		case v4[0] == 0, v4[0] == 100 && v4[1]&0xc0 == 64, v4[0] == 192 && v4[1] == 0 && v4[2] == 0,
+			v4[0] == 198 && (v4[1] == 18 || v4[1] == 19), v4[0] >= 240:
+			return false
+		}
+	}
+	return true
+}
+
+// publicDial looks the name up and dials only its public addresses (see publicAddress).
+func publicDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := lookup(ctx, host)
+	if err != nil || len(ips) == 0 {
+		return nil, fmt.Errorf("couldn't find %s: %v", host, err)
+	}
+	var d net.Dialer
+	last := fmt.Errorf("%s is an address on this phone or its local network", host)
+	for _, ip := range ips {
+		if !publicAddress(net.ParseIP(ip)) {
+			continue
+		}
+		c, err := d.DialContext(ctx, network, net.JoinHostPort(ip, port))
+		if err == nil {
+			return c, nil
+		}
+		last = err
+	}
+	return nil, last
+}
+
+// checkLegacyEndpoint: a config_version 1 key's API address must be https, with a host that isn't this phone or
+// its local network by its look (names are checked again when they are looked up, in publicDial).
+func (r *registrar) checkLegacyEndpoint(endpoint string) (*url.URL, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" || u.User != nil {
+		return nil, fmt.Errorf("this key's API address %q can't be used", endpoint)
+	}
+	if u.Scheme != "https" {
+		return nil, errors.New("this key's API address isn't https, so it isn't used (its key would travel unencrypted)")
+	}
+	host := strings.ToLower(u.Hostname())
+	if r.allowLocal {
+		return u, nil
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
+		return nil, errors.New("this key's API address is on this phone or its local network, so it isn't used")
+	}
+	if ip := net.ParseIP(host); ip != nil && !publicAddress(ip) {
+		return nil, errors.New("this key's API address is on this phone or its local network, so it isn't used")
+	}
+	return u, nil
 }
 
 // register returns the server config Amnezia's API made for a new key of this phone's, with the
@@ -305,13 +387,33 @@ func (r *registrar) legacyConfig(ctx context.Context, endpoint, apiKey, public s
 		"app_version":       legacyAppVersion,
 		"installation_uuid": r.uuid,
 	})
-	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(body))
+	u, err := r.checkLegacyEndpoint(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", u.String(), bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("this key's API address %q can't be used", endpoint)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Api-Key "+apiKey)
-	res, err := r.client.Do(req)
+	base := r.legacy
+	if base == nil {
+		base = r.client
+	}
+	client := *base
+	host := u.Hostname()
+	// A redirect may stay on the same host, over https; anywhere else the key isn't sent.
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 3 {
+			return errors.New("too many redirects")
+		}
+		if next.URL.Scheme != "https" || !strings.EqualFold(next.URL.Hostname(), host) {
+			return errors.New("the key's API sent it to another address, which isn't followed")
+		}
+		return nil
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, errUnreachable{fmt.Errorf("Amnezia's API didn't answer: %v", err)}
 	}

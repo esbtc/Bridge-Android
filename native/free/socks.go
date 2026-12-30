@@ -81,17 +81,8 @@ var (
 )
 
 func readRequest(c net.Conn) (string, error) {
-	head := make([]byte, 2)
-	if _, err := io.ReadFull(c, head); err != nil {
-		return "", err
-	}
-	if head[0] != 5 {
-		return "", errors.New("not SOCKS5")
-	}
-	if _, err := io.ReadFull(c, make([]byte, head[1])); err != nil {
-		return "", err
-	}
-	if _, err := c.Write([]byte{5, 0}); err != nil {
+	// Only Bulldozer gets in: its local password (localauth.go).
+	if err := acceptGreeting(c); err != nil {
 		return "", err
 	}
 	req := make([]byte, 4)
@@ -190,19 +181,22 @@ func socksDial(ctx context.Context, server, args, address string) (net.Conn, err
 }
 
 func socksAsk(conn net.Conn, args, host string, port uint16) error {
-	method := byte(0)
-	if args != "" {
-		method = 2
-	}
 	two := make([]byte, 2)
-	if _, err := conn.Write([]byte{5, 1, method}); err != nil {
-		return err
-	}
-	if _, err := io.ReadFull(conn, two); err != nil {
-		return err
-	}
-	if two[0] != 5 || two[1] != method {
-		return errors.New("the proxy wants another sign-in")
+	if args == "" {
+		// Another of Bulldozer's ports (an upstream, Tor for the API): its local password if it asks for one.
+		if err := offerGreeting(conn); err != nil {
+			return err
+		}
+	} else {
+		if _, err := conn.Write([]byte{5, 1, 2}); err != nil {
+			return err
+		}
+		if _, err := io.ReadFull(conn, two); err != nil {
+			return err
+		}
+		if two[0] != 5 || two[1] != 2 {
+			return errors.New("the proxy wants another sign-in")
+		}
 	}
 	if args != "" {
 		user, pass := args, "\x00"

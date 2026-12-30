@@ -104,6 +104,7 @@ object AmneziaKey {
     fun links(server: JSONObject, name: String?, privateKey: String? = null): List<String> {
         val confs = confs(server, privateKey)
         return confs.mapIndexed { i, conf -> Amnezia.toLink(conf, name?.let { if (confs.size > 1) "$it ${i + 1}" else it }) }
+            .onEach { Amnezia.parse(it) }
     }
 
     /** One .conf for each AmneziaWG or WireGuard container that has a client config. */
@@ -130,7 +131,7 @@ object AmneziaKey {
         else -> v.toString()
     }
 
-    private fun isIp(s: String) = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(s) || (':' in s && Regex("^[0-9a-fA-F:.]+$").matches(s))
+    private fun isIp(s: String) = ConfCheck.isIp(s)
 
     /**
      * A .conf from the client's settings, as the AmneziaVPN app reads them on Android
@@ -150,29 +151,37 @@ object AmneziaKey {
             // A ready .conf, its placeholders filled in as the app fills them.
             var native = last.text("config")
             if (!Amnezia.isConf(native)) return null
-            if (PRIVATE_KEY_PLACEHOLDER in native) native = native.replace(PRIVATE_KEY_PLACEHOLDER, key ?: return null)
+            if (PRIVATE_KEY_PLACEHOLDER in native) native = native.replace(PRIVATE_KEY_PLACEHOLDER, ConfCheck.key("the client's private key", key ?: return null))
             native = native.replace("\$PRIMARY_DNS", dns.getOrElse(0) { "1.1.1.1" }).replace("\$SECONDARY_DNS", dns.getOrElse(1) { "1.0.0.1" })
-            return native.takeIf { runCatching { Amnezia.parse(Amnezia.toLink(it)) }.isSuccess }
+            // Checked line by line, one [Peer] only (ConfCheck); a config that fails is refused with its reason.
+            Amnezia.parse(Amnezia.toLink(native))
+            return native
         }
         val allowed = last.optJSONArray("allowed_ips")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }
             ?: last.text("allowed_ips").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        // Each field is checked before it goes in: a line break in one would add lines of its own to the .conf
+        // (another [Peer] with narrower AllowedIPs, say). One bad field and the key is refused.
         val b = StringBuilder()
         b.append("[Interface]\n")
-        b.append("PrivateKey = $key\n")
-        b.append("Address = $address\n")
+        b.append("PrivateKey = ${ConfCheck.key("the client's private key", key)}\n")
+        b.append("Address = ${ConfCheck.cidrList("client_ip", address).joinToString(", ")}\n")
         if (dns.isNotEmpty()) b.append("DNS = ${dns.joinToString(", ")}\n")
-        last.text("mtu").toIntOrNull()?.let { b.append("MTU = $it\n") }
+        last.text("mtu").takeIf { it.isNotEmpty() }?.let { b.append("MTU = ${ConfCheck.mtu(it)}\n") }
         for (k in AWG_KEYS) {
             val v = last.text(k).ifEmpty { proto.text(k) }
-            if (v.isNotEmpty()) b.append("$k = $v\n")
+            if (v.isNotEmpty()) b.append("$k = ${ConfCheck.awg(k, v)}\n")
         }
         b.append("\n[Peer]\n")
-        b.append("PublicKey = $serverKey\n")
-        last.text("psk_key").takeIf { it.isNotEmpty() }?.let { b.append("PresharedKey = $it\n") }
-        b.append("Endpoint = ${if (':' in host && !host.startsWith("[")) "[$host]" else host}:$port\n")
-        b.append("AllowedIPs = ${allowed.ifEmpty { listOf("0.0.0.0/0", "::/0") }.joinToString(", ")}\n")
-        last.text("persistent_keep_alive").takeIf { it.isNotEmpty() && it != "0" }?.let { b.append("PersistentKeepalive = $it\n") }
-        return b.toString()
+        b.append("PublicKey = ${ConfCheck.key("server_pub_key", serverKey)}\n")
+        last.text("psk_key").takeIf { it.isNotEmpty() }?.let { b.append("PresharedKey = ${ConfCheck.key("psk_key", it)}\n") }
+        val checkedHost = ConfCheck.host("hostName", host)
+        b.append("Endpoint = ${if (':' in checkedHost) "[$checkedHost]" else checkedHost}:${ConfCheck.port("port", port)}\n")
+        b.append("AllowedIPs = ${ConfCheck.cidrList("allowed_ips", allowed.ifEmpty { listOf("0.0.0.0/0", "::/0") }.joinToString(", ")).joinToString(", ")}\n")
+        last.text("persistent_keep_alive").takeIf { it.isNotEmpty() && it != "0" }?.let { b.append("PersistentKeepalive = ${ConfCheck.keepalive(it)}\n") }
+        val conf = b.toString()
+        // The whole .conf once more, as libamnezia.so will read it.
+        Amnezia.parse(Amnezia.toLink(conf))
+        return conf
     }
 
     // ---------- asking Amnezia's API ----------

@@ -268,7 +268,7 @@ class WarpRunner(private val context: Context, private val log: File) {
         if (!File(dir, Warp.IDENTITY_FILE).exists()) synchronized(ACCOUNT_LOCK) {
             if (!File(dir, Warp.IDENTITY_FILE).exists()) {
                 note("Free WARP: creating a WARP account through the outer tunnel")
-                runToEnd(Warp.registerArgs(config, upstream = "socks5://127.0.0.1:$through"), 60_000)
+                runToEnd(Warp.registerArgs(config, upstream = LocalSocks.url(through)), 60_000)
                 if (!File(dir, Warp.IDENTITY_FILE).exists()) throw IOException("could not create a WARP account through the outer tunnel")
             }
         }
@@ -946,14 +946,19 @@ class WarpRunner(private val context: Context, private val log: File) {
     private fun startRelay(style: Int): Pair<Int, Process> {
         val port = freePort()
         checkCancelled()
-        val p = ProcessBuilder(hello.path, "relay", "$port", "$style").directory(dir).redirectErrorStream(true).start()
+        // Its port asks for Bulldozer's local password (LocalSocks), given in its environment; Aether gives it back.
+        val p = ProcessBuilder(hello.path, "relay", "$port", "$style").directory(dir).redirectErrorStream(true)
+            .also { it.environment().putAll(LocalSocks.env()) }.start()
         processes += p
         val ready = LinkedBlockingQueue<Boolean>()
         Thread {
             runCatching { p.inputStream.bufferedReader().useLines { lines -> lines.forEach { if (it.trim() == "ready") ready.offer(true) } } }
             ready.offer(false)
         }.apply { isDaemon = true }.start()
-        if (ready.poll(5, TimeUnit.SECONDS) == true) return port to p
+        if (ready.poll(5, TimeUnit.SECONDS) == true) {
+            LocalSocks.mark(port)
+            return port to p
+        }
         end(p)
         throw IOException("the relay that hides the name did not start")
     }
@@ -1034,7 +1039,7 @@ class WarpRunner(private val context: Context, private val log: File) {
         Log.i(TAG, text)
     }
 
-    private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    private fun freePort(): Int = Programs.freePort()
 
     companion object {
         private const val TAG = "Bridge"

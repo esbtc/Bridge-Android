@@ -28,18 +28,15 @@ var phoneDNS []string
 
 var dohServers = []string{"https://1.1.1.1/dns-query?name=%s&type=A", "https://8.8.8.8/resolve?name=%s&type=A", "https://1.0.0.1/dns-query?name=%s&type=A"}
 
-// lookup finds a name's addresses with DNS over HTTPS first (some networks answer blocked names with
-// a made-up address), then with the phone's own DNS servers.
-func lookup(ctx context.Context, host string) ([]string, error) {
-	if net.ParseIP(host) != nil {
-		return []string{host}, nil
-	}
-	plain := &http.Client{Timeout: 6 * time.Second}
+// doh asks the DNS-over-HTTPS servers with `client`, in turn, for a name's IPv4 addresses.
+func doh(ctx context.Context, client *http.Client, host string) ([]string, error) {
+	var last error = errors.New("no answer")
 	for _, u := range dohServers {
 		req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf(u, url.QueryEscape(host)), nil)
 		req.Header.Set("Accept", "application/dns-json")
-		res, err := plain.Do(req)
+		res, err := client.Do(req)
 		if err != nil {
+			last = err
 			continue
 		}
 		var a struct {
@@ -59,6 +56,62 @@ func lookup(ctx context.Context, host string) ([]string, error) {
 		if err == nil && len(ips) > 0 {
 			return ips, nil
 		}
+	}
+	return nil, last
+}
+
+// lookupVia finds a name's addresses with DNS over HTTPS through the relay (a local SOCKS5 port), so neither
+// the name nor the question is seen on this network; nothing is asked outside the relay.
+func lookupVia(ctx context.Context, relay, host string) ([]string, error) {
+	if net.ParseIP(host) != nil {
+		return []string{host}, nil
+	}
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		var d net.Dialer
+		c, err := d.DialContext(ctx, "tcp", relay)
+		if err != nil {
+			return nil, err
+		}
+		_ = c.SetDeadline(time.Now().Add(15 * time.Second))
+		if err := offerGreeting(c); err != nil {
+			c.Close()
+			return nil, err
+		}
+		h, portText, _ := net.SplitHostPort(address)
+		ip := net.ParseIP(h).To4()
+		port, _ := strconv.Atoi(portText)
+		if ip == nil {
+			c.Close()
+			return nil, errors.New("DNS over HTTPS is asked by address only")
+		}
+		if _, err := c.Write(append(append([]byte{5, 1, 0, 1}, ip...), byte(port>>8), byte(port))); err != nil {
+			c.Close()
+			return nil, err
+		}
+		head := make([]byte, 4)
+		if _, err := io.ReadFull(c, head); err != nil || head[1] != 0 {
+			c.Close()
+			return nil, fmt.Errorf("the relay refused the connection (%v)", err)
+		}
+		if _, err := readAddress(c, head[3]); err != nil {
+			c.Close()
+			return nil, err
+		}
+		_ = c.SetDeadline(time.Time{})
+		return c, nil
+	}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: dial, TLSHandshakeTimeout: 10 * time.Second}}
+	return doh(ctx, client, host)
+}
+
+// lookup finds a name's addresses with DNS over HTTPS first (some networks answer blocked names with
+// a made-up address), then with the phone's own DNS servers.
+func lookup(ctx context.Context, host string) ([]string, error) {
+	if net.ParseIP(host) != nil {
+		return []string{host}, nil
+	}
+	if ips, err := doh(ctx, &http.Client{Timeout: 6 * time.Second}, host); err == nil && len(ips) > 0 {
+		return ips, nil
 	}
 	servers := phoneDNS
 	if len(servers) == 0 {
@@ -85,13 +138,10 @@ func (t *tunnel) handle(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	b := make([]byte, 262)
-	if _, err := io.ReadFull(c, b[:2]); err != nil || b[0] != 5 {
+	// Only Bulldozer gets in: its local password (localauth.go).
+	if err := acceptGreeting(c); err != nil {
 		return
 	}
-	if _, err := io.ReadFull(c, b[:b[1]]); err != nil {
-		return
-	}
-	_, _ = c.Write([]byte{5, 0})
 	if _, err := io.ReadFull(c, b[:4]); err != nil || b[0] != 5 {
 		return
 	}
@@ -196,7 +246,16 @@ func (t *tunnel) associate(ctx context.Context, c net.Conn) {
 			if err != nil {
 				return
 			}
-			client.Store(from)
+			// Only the first sender (the program that asked, on this phone) is served; datagrams from anyone else
+			// are dropped, so no other app can slip into the association.
+			if !from.IP.IsLoopback() {
+				continue
+			}
+			if !client.CompareAndSwap(nil, from) {
+				if to := client.Load(); to == nil || !to.IP.Equal(from.IP) || to.Port != from.Port {
+					continue
+				}
+			}
 			if n < 4 || b[2] != 0 {
 				continue
 			}
@@ -251,14 +310,9 @@ func dialAssociate(proxy string) (*udpSession, error) {
 		return nil, err
 	}
 	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
-	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+	if err := offerGreeting(c); err != nil {
 		c.Close()
 		return nil, err
-	}
-	hello := make([]byte, 2)
-	if _, err := io.ReadFull(c, hello); err != nil || hello[0] != 5 || hello[1] != 0 {
-		c.Close()
-		return nil, errors.New("it wants a password")
 	}
 	// The address we'll send from isn't known yet: zeros, as RFC 1928 allows.
 	if _, err := c.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {

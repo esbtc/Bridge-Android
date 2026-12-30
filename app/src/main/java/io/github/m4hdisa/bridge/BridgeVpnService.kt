@@ -281,6 +281,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 // apps keep using them after a reconnect; otherwise each connection has a file of its own.
                 .copy(logPath = log.path, clash = clash, proxy = proxy, cachePath = if (store.fakeIp) File(filesDir, FAKEIP_CACHE).path else freshCacheFile().path)
             var way: Tunnels.Result? = null
+            var throughUdp = true
             // Only Auto's own connect says which way it went through; any other connection has none.
             Tunnels.autoConnected = null
             if (Ways.isWay(store.selected)) {
@@ -326,13 +327,16 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 if (cancelled()) return@synchronized
                 warpNote("Your configs go through ${carrier.hops.joinToString(" › ") { it.kind.label }.ifEmpty { name }} (local SOCKS ${carrier.port})")
                 input = input.copy(throughPort = carrier.port)
+                // AmneziaWG and WireGuard are UDP: only a relay that carries UDP can take them, whatever the screen
+                // offered (Auto may have picked a TCP-only way). One of the user's own configs carries it (Xray, UDP on).
+                throughUdp = relayServer != null || carrier.hops.lastOrNull()?.kind?.let { it in Ways.CARRIES_UDP } == true
             }
             VpnState.progress(R.string.progress_starting)
             val forXray = input.servers.filter { it.second.usesXray }
             if (store.detailedLog) input = input.copy(logLevel = "debug")
             if (forXray.isNotEmpty()) input = startXray(input, forXray, store.includeSelf, store.detailedLog)
             val forAmnezia = input.servers.filter { it.second.usesAmnezia }
-            if (forAmnezia.isNotEmpty()) input = startAmnezia(input, forAmnezia, store.selected, store.includeSelf, warpLog)
+            if (forAmnezia.isNotEmpty()) input = startAmnezia(input, forAmnezia, store.selected, store.includeSelf, warpLog, throughUdp)
             var built = BoxConfig.build(input)
             val monitor = NetworkMonitor(this).also { this.monitor = it }
             monitor.start()
@@ -419,14 +423,21 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
      * MAX_AMNEZIA of them, each on its own local SOCKS port, and returns the input with those ports.
      * One that doesn't start is left out and the rest still connect, as with Xray.
      */
-    private fun startAmnezia(input: BoxInput, servers: List<Pair<String, ParsedLink>>, selected: String, bridgeOnVpn: Boolean, log: File): BoxInput {
+    private fun startAmnezia(input: BoxInput, servers: List<Pair<String, ParsedLink>>, selected: String, bridgeOnVpn: Boolean, log: File, throughUdp: Boolean = true): BoxInput {
+        // Through a relay that can't carry their UDP, AmneziaWG and WireGuard would only look dead: they are left out,
+        // Auto's among them, and the log says why (the relay chosen for them must carry UDP).
+        if (input.throughPort != null && (!throughUdp || Net.refusesUdp(input.throughPort))) {
+            log.appendText("AmneziaWG/WireGuard: the relay in use carries no UDP, so ${servers.size} AmneziaWG/WireGuard configs are left out; pick a relay that carries UDP (WARP, Firefox VPN, Geph or one of your own configs)\n")
+            return input
+        }
         val picked = (servers.filter { it.first == selected } + servers.filter { it.first != selected }).take(MAX_AMNEZIA)
         val pool = Executors.newFixedThreadPool(picked.size)
         val ports = try {
             pool.invokeAll(
                 picked.map { (id, parsed) ->
                     Callable {
-                        runCatching { Amnezia.start(this, id, parsed.amnezia!!, freePort(), input.throughPort, log) }
+                        // On another port when another app took this one meanwhile (Programs.retryOnPortTaken).
+                        runCatching { Programs.retryOnPortTaken { port -> Amnezia.start(this, id, parsed.amnezia!!, port, input.throughPort, log) } }
                             .onFailure { log.appendText("${parsed.name}: ${it.message}\n") }
                             .getOrNull()?.let { opened -> amnezia += opened; id to opened.port }
                     }
@@ -476,7 +487,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         return File(cacheDir, "$CACHE_PREFIX${System.currentTimeMillis()}.db")
     }
 
-    private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    private fun freePort(): Int = Programs.freePort()
 
     private fun secret(): String = UUID.randomUUID().toString().replace("-", "")
 

@@ -102,10 +102,7 @@ func bridgeUpstream(opts *O.Options) {
 	opts.Outbounds = append(opts.Outbounds, O.Outbound{
 		Type: C.TypeSOCKS,
 		Tag:  bridgeUpstreamTag,
-		Options: &O.SOCKSOutboundOptions{
-			ServerOptions: O.ServerOptions{Server: host, ServerPort: port},
-			Version:       "5",
-		},
+		Options: bridgeUpstreamOptions(host, port),
 	})
 	slog.Info("bridge: Lantern's servers dial through Bridge's relay", "upstream", net.JoinHostPort(host, strconv.Itoa(int(port))), "servers", routed, "left_direct", left)
 }
@@ -177,4 +174,18 @@ func bridgeCopy[T any](ctx context.Context, v T) (T, error) {
 		return zero, err
 	}
 	return json.UnmarshalExtendedContext[T](ctx, buf)
+}
+
+// bridgeUpstreamOptions is the SOCKS5 outbound to Bridge's relay; with BRIDGE_UPSTREAM_SOCKS_AUTH=1 that port asks
+// for Bulldozer's local user name and password, which are in the environment (never on the command line).
+func bridgeUpstreamOptions(host string, port uint16) *O.SOCKSOutboundOptions {
+	o := &O.SOCKSOutboundOptions{
+		ServerOptions: O.ServerOptions{Server: host, ServerPort: port},
+		Version:       "5",
+	}
+	if os.Getenv("BRIDGE_UPSTREAM_SOCKS_AUTH") == "1" {
+		o.Username = os.Getenv("BULLDOZER_SOCKS_USER")
+		o.Password = os.Getenv("BULLDOZER_SOCKS_PASS")
+	}
+	return o
 }

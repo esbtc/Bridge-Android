@@ -145,3 +145,26 @@ func TestParseAwg2And3Settings(t *testing.T) {
 		}
 	}
 }
+
+// A config with a second [Peer] (with narrower AllowedIPs, as a hostile vpn:// key could add) is refused, and so
+// are control characters, unknown sections and AmneziaWG settings out of their bounds.
+func TestHostileConfigsAreRefused(t *testing.T) {
+	head := "[Interface]\nPrivateKey=" + testPrivate + "\nAddress=10.0.0.2/32\n"
+	peer := "[Peer]\nPublicKey=" + testPublic + "\nEndpoint=1.2.3.4:5\n"
+	for name, text := range map[string]string{
+		"two peers":     head + peer + "[Peer]\nPublicKey=" + testPublic + "\nEndpoint=6.6.6.6:5\nAllowedIPs=8.8.8.8/32\n",
+		"control char":  head + "Jc = 4\x00\n" + peer,
+		"unknown":       head + "[Evil]\nx=1\n" + peer,
+		"jc too big":    head + "Jc = 100000\n" + peer,
+		"jmin > jmax":   head + "Jmin = 90\nJmax = 40\n" + peer,
+		"s1 not number": head + "S1 = abc\n" + peer,
+		"bad chain":     head + "I1 = <b 0x00\n" + peer,
+	} {
+		if _, err := ParseConfig(text); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := ParseConfig(head + "Jc = 4\nJmin = 40\nJmax = 70\nI1 = <r 2><b 0x858000010001>\n" + peer); err != nil {
+		t.Errorf("a normal AmneziaWG config was refused: %v", err)
+	}
+}

@@ -163,7 +163,7 @@ object Warp {
     /** Psiphon by itself, run by Aether: straight, or through the tunnel on `through`. */
     fun psiphonArgs(port: Int, bin: String, data: String, region: String, through: Int?): List<String> = buildList {
         addAll(listOf("--psiphon-only", "--bind", "127.0.0.1:$port"))
-        through?.let { addAll(listOf("--upstream", "socks5://127.0.0.1:$it")) }
+        through?.let { addAll(listOf("--upstream", LocalSocks.url(it))) }
         addAll(listOf("--psiphon-bin", bin, "--psiphon-dir", data, "--config", "$data.toml"))
         if (region.isNotEmpty()) addAll(listOf("--psiphon-region", region))
     }
@@ -201,7 +201,7 @@ object Warp {
         // anywhere else by itself.
         if (handoff != null && method == Method.H3 && psiphon == null) addAll(listOf("--handshake-via", handoff.region, "--psiphon-bin", handoff.bin))
         // The whole tunnel through a local SOCKS port: another tunnel, or the relay that hides the name.
-        if (through != null) addAll(listOf("--upstream", "socks5://127.0.0.1:$through"))
+        if (through != null) addAll(listOf("--upstream", LocalSocks.url(through)))
     }
 
     /** Creates the account once, before parallel attempts would each try to make their own. `upstream` is a socks5:// URL. */

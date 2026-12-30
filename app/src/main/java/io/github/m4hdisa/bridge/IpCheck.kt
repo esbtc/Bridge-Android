@@ -31,12 +31,20 @@ object IpCheck {
     /** Plain http (no https on its free plan): only ever fetched as raw bytes over a socket through the tunnel (Net), which Android's cleartext rule doesn't cover. */
     const val IP_API = "http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp,org,as,mobile,proxy,hosting" // raw-socket-http
     fun proxycheck(ip: String) = "https://proxycheck.io/v2/$ip?vpn=1&asn=1&risk=1"
-    fun ip2location(ip: String, key: String = "") = "https://api.ip2location.io/?ip=$ip" + if (key.isNotEmpty()) "&key=$key" else ""
+    fun ip2location(ip: String) = "https://api.ip2location.io/?ip=$ip"
     fun stopForumSpam(ip: String) = "https://api.stopforumspam.org/api?ip=$ip&json"
     fun asnCountry(asn: String) = "https://stat.ripe.net/data/rir-stats-country/data.json?resource=${asn.removePrefix("AS")}&sourceapp=bulldozer"
     fun peeringDb(asn: String) = "https://www.peeringdb.com/api/net?asn=${asn.removePrefix("AS")}"
-    fun ipapiIs(ip: String, key: String) = "https://api.ipapi.is/?q=$ip&key=$key"
-    fun ipqs(ip: String, key: String) = "https://ipqualityscore.com/api/json/ip/$key/$ip?strictness=1&allow_public_access_points=true"
+    fun ipapiIs(ip: String) = "https://api.ipapi.is/?q=$ip"
+    fun ipqs(ip: String) = "https://ipqualityscore.com/api/json/ip?ip=$ip&strictness=1&allow_public_access_points=true"
+
+    /**
+     * The user's keys go in headers, never in the address (which servers and proxies log): IPQualityScore's IPQS-KEY,
+     * IP2Location.io's and ipapi.is's Bearer token. Scamalytics takes its key only in the address; that request is
+     * over https too.
+     */
+    fun ipqsHeaders(key: String) = mapOf("IPQS-KEY" to key)
+    fun bearer(key: String) = mapOf("Authorization" to "Bearer $key")
     fun scamalytics(ip: String, userKey: String): String? {
         val user = userKey.substringBefore(':').trim()
         val key = userKey.substringAfter(':', "").trim()
@@ -542,7 +550,13 @@ object IpCheck {
      * merges what they said. `full`: every source (several at once); without, only ip-api.com and the names
      * (quick, for ranking the public exits).
      */
-    fun check(get: (String) -> String?, full: Boolean = true, keys: Keys = Keys(), now: Long = System.currentTimeMillis()): Report? {
+    fun check(
+        get: (String) -> String?,
+        full: Boolean = true,
+        keys: Keys = Keys(),
+        now: Long = System.currentTimeMillis(),
+        getWith: (String, Map<String, String>) -> String? = { url, _ -> get(url) },
+    ): Report? {
         val first = get(IP_API)?.let { parseIpApi(it, now) }
         if (!full) return first?.let { f -> merge(listOf(f, fromNames(f.ip, f.isp, f.org, f.asName))) }
         // Without ip-api, the address comes from the first keyed or by-address source that names it.
@@ -552,7 +566,7 @@ object IpCheck {
             val asn = first?.asn
             val jobs = buildList<Callable<Report?>> {
                 add(Callable { get(proxycheck(ip))?.let { parseProxycheck(it, ip, now) } })
-                add(Callable { get(ip2location(ip, keys.ip2location.trim()))?.let { parseIp2Location(it, now) } })
+                add(Callable { (if (keys.ip2location.isNotBlank()) getWith(ip2location(ip), bearer(keys.ip2location.trim())) else get(ip2location(ip)))?.let { parseIp2Location(it, now) } })
                 add(Callable { get(stopForumSpam(ip))?.let { parseStopForumSpam(it, ip) } })
                 add(Callable {
                     val answers = Dnsbl.entries.mapNotNull { list -> dnsblName(ip, list)?.let { name -> get(doh(name))?.let { parseDoh(it) }?.let { list to it } } }.toMap()
@@ -563,8 +577,8 @@ object IpCheck {
                     val kind = get(peeringDb(asn))?.let { parsePeeringDb(it) }
                     merge(listOf(Report(ip, asnCountry = country, sources = if (country != null) listOf("RIPEstat") else emptyList()), fromNetworkKind(ip, kind)))
                 })
-                if (keys.ipapiIs.isNotBlank()) add(Callable { get(ipapiIs(ip, keys.ipapiIs.trim()))?.let { parseIpapiIs(it, now) } })
-                if (keys.ipqs.isNotBlank()) add(Callable { get(ipqs(ip, keys.ipqs.trim()))?.let { parseIpqs(it, ip) } })
+                if (keys.ipapiIs.isNotBlank()) add(Callable { getWith(ipapiIs(ip), bearer(keys.ipapiIs.trim()))?.let { parseIpapiIs(it, now) } })
+                if (keys.ipqs.isNotBlank()) add(Callable { getWith(ipqs(ip), ipqsHeaders(keys.ipqs.trim()))?.let { parseIpqs(it, ip) } })
                 scamalytics(ip, keys.scamalytics)?.let { url -> add(Callable { get(url)?.let { parseScamalytics(it, ip) } }) }
             }
             val found = jobs.map { pool.submit(it) }.map { f -> runCatching { f.get(45, TimeUnit.SECONDS) }.getOrNull() }

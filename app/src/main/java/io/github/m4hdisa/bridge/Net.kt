@@ -46,14 +46,14 @@ object Net {
     }
 
     /**
-     * One small HTTPS request through a local SOCKS5 port with no password (Aether's): true when its
+     * One small HTTPS request through a local SOCKS5 port (with Bulldozer's local password when it asks) (Aether's): true when its
      * answer came back, within about `timeoutMs`. As quickPing on Windows. The name is looked up at the far end, so
      * a poisoned DNS here can't spoil it. Never plain http: Android refuses that to anything but the
      * phone itself (network_security_config.xml), which once made the SNI finder fail every name.
      */
     fun pingThroughSocks(port: Int, timeoutMs: Int = 5_000, host: String = "www.google.com", path: String = "/generate_204"): Boolean = askThroughSocks(port, host, path, timeoutMs) == 204
 
-    /** A whole HTTPS GET to `host` through a local SOCKS5 port with no password, or null when nothing (or a wrong certificate) came within about `timeoutMs`. */
+    /** A whole HTTPS GET to `host` through a local SOCKS5 port (with Bulldozer's local password when it asks), or null when nothing (or a wrong certificate) came within about `timeoutMs`. */
     fun getThroughSocks(port: Int, host: String, path: String, timeoutMs: Int = 15_000): Page? = overSocks(port, host, timeoutMs) { s, left ->
         s.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: $USER_AGENT\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".toByteArray())
         s.outputStream.flush()
@@ -62,7 +62,7 @@ object Net {
     }
 
     /**
-     * A GET of `url` (http or https) through a local SOCKS5 port with no password; null when nothing came within
+     * A GET of `url` (http or https) through a local SOCKS5 port (with Bulldozer's local password when it asks); null when nothing came within
      * about `timeoutMs`. Plain http only for the few services that have no https on their free plan (ip-api.com);
      * it goes through the tunnel as raw bytes, like every other app's traffic.
      */
@@ -84,7 +84,7 @@ object Net {
         }
     }
 
-    /** The status `host` answers with through a local SOCKS5 port with no password, or null when nothing came within about `timeoutMs` or its certificate isn't its own. */
+    /** The status `host` answers with through a local SOCKS5 port (with Bulldozer's local password when it asks), or null when nothing came within about `timeoutMs` or its certificate isn't its own. */
     fun askThroughSocks(port: Int, host: String, path: String, timeoutMs: Int = 5_000): Int? = overSocks(port, host, timeoutMs) { s, left ->
         s.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 (Linux; Android 14) Bridge\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray())
         s.outputStream.flush()
@@ -142,9 +142,8 @@ object Net {
         Socket().use { s ->
             s.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
             s.soTimeout = timeoutMs
-            s.outputStream.write(byteArrayOf(5, 1, 0))
             val input = java.io.DataInputStream(s.inputStream)
-            if (input.readUnsignedByte() != 5 || input.readUnsignedByte() != 0) throw IOException("SOCKS: no way in")
+            LocalSocks.greet(s.outputStream, input)
             s.outputStream.write(byteArrayOf(5, 3, 0, 1, 0, 0, 0, 0, 0, 0))
             input.readUnsignedByte()
             val code = input.readUnsignedByte()
@@ -177,7 +176,7 @@ object Net {
         }
     } ?: false
 
-    /** A TLS connection to `host` through a local SOCKS5 port with no password; null when anything on the way failed. */
+    /** A TLS connection to `host` through a local SOCKS5 port (with Bulldozer's local password when it asks); null when anything on the way failed. */
     private fun <T> overSocks(port: Int, host: String, timeoutMs: Int, then: (SSLSocket, left: () -> Unit) -> T?): T? = try {
         val until = System.nanoTime() + timeoutMs * 1_000_000L
         Socket().use { raw ->
@@ -202,13 +201,11 @@ object Net {
         null
     }
 
-    /** SOCKS5 without a password: asks for `host` by name and reads the answer to its end. */
+    /** SOCKS5, with Bulldozer's local password when the port asks for it (LocalSocks): asks for `host` by name and reads the answer to its end. */
     internal fun socksConnect(socket: Socket, host: String, port: Int) {
         val out = socket.outputStream
         val input = java.io.DataInputStream(socket.inputStream)
-        out.write(byteArrayOf(5, 1, 0))
-        out.flush()
-        if (input.readUnsignedByte() != 5 || input.readUnsignedByte() != 0) throw IOException("SOCKS: no way in")
+        LocalSocks.greet(out, input)
         val name = host.toByteArray(Charsets.US_ASCII)
         out.write(byteArrayOf(5, 1, 0, 3, name.size.toByte()) + name + byteArrayOf((port shr 8).toByte(), port.toByte()))
         out.flush()
@@ -225,24 +222,51 @@ object Net {
         input.readFully(ByteArray(size + 2))
     }
 
-    /** The same request through the VPN's local proxy (HTTP CONNECT with a password). */
-    fun through(proxy: LocalAccess, url: String, timeoutMs: Int = 20_000): Page {
+    /**
+     * Where a redirect goes: never from https to plain http (nor to anything but http and https), so nothing asked
+     * over https, keys included, goes out readable.
+     */
+    fun redirectTarget(from: URL, location: String): URL {
+        val to = URL(from, location)
+        if (to.protocol != "https" && to.protocol != "http") throw IOException("a redirect to ${to.protocol}: isn't followed")
+        if (from.protocol == "https" && to.protocol != "https") throw IOException("an https page redirected to plain http, which isn't followed")
+        return to
+    }
+
+    /**
+     * The headers a request keeps after a redirect: all of them on the same https host, none anywhere else, so a key
+     * sent in a header never goes to another host.
+     */
+    fun headersAfterRedirect(from: URL, to: URL, headers: Map<String, String>): Map<String, String> =
+        if (to.protocol == "https" && to.host.equals(from.host, ignoreCase = true) && to.port == from.port) headers else emptyMap()
+
+    /** The same request through the VPN's local proxy (HTTP CONNECT with a password). `headers` (API keys) only ever go over https. */
+    fun through(proxy: LocalAccess, url: String, timeoutMs: Int = 20_000, headers: Map<String, String> = emptyMap()): Page {
         var target = URL(url)
+        var sending = headers
+        if (sending.isNotEmpty() && target.protocol != "https") throw IOException("headers with keys go over https only")
         repeat(4) {
-            val page = once(proxy, target, timeoutMs)
+            val page = once(proxy, target, timeoutMs, sending)
             val location = page.headers["location"]
             if (page.code !in 300..399 || location == null) return page
-            target = URL(target, location)
+            val next = redirectTarget(target, location)
+            sending = headersAfterRedirect(target, next, sending)
+            target = next
         }
         throw IOException("too many redirects")
     }
 
-    private fun once(proxy: LocalAccess, url: URL, timeoutMs: Int): Page {
+    private fun once(proxy: LocalAccess, url: URL, timeoutMs: Int, headers: Map<String, String> = emptyMap()): Page {
         val socket = Socket()
         try {
             val stream = open(socket, proxy, url, timeoutMs)
             val path = (url.path.ifEmpty { "/" }) + (url.query?.let { "?$it" } ?: "")
-            write(stream.getOutputStream(), "GET $path HTTP/1.1\r\nHost: ${url.host}\r\nUser-Agent: $USER_AGENT\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
+            // Header names and values come from Bulldozer itself; a line break would start another header, so none may have one.
+            val extra = headers.entries.joinToString("") { (k, v) ->
+                require(k.none { it < ' ' || it == ':' } && v.none { it < ' ' }) { "bad header" }
+                "$k: $v\r\n"
+            }
+            write(stream.getOutputStream(), "GET $path HTTP/1.1\r\nHost: ${url.host}\r\nUser-Agent: $USER_AGENT\r\n${extra}Accept-Encoding: identity\r\nConnection: close\r\n\r\n")
             return readResponse(stream.getInputStream())
         } finally {
             runCatching { socket.close() }
@@ -306,7 +330,7 @@ object Net {
             val location = headers["location"]
             if (code !in 300..399 || location == null) return Body(code, headers, input) { runCatching { socket.close() } }
             runCatching { socket.close() }
-            target = URL(target, location)
+            target = redirectTarget(target, location)
         }
         throw IOException("too many redirects")
     }

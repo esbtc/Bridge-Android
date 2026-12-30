@@ -96,6 +96,11 @@ object BoxConfig {
     /** The free way the user's own configs go through. */
     const val THROUGH_TAG = "through"
 
+    /** A local SOCKS port of a way or helper; with Bulldozer's local password when that port asks for it (LocalSocks). */
+    private fun localSocks(port: Int): JSONObject = JSONObject().put("type", "socks").put("server", "127.0.0.1").put("server_port", port).put("version", "5").also { o ->
+        if (LocalSocks.needsAuth(port)) o.put("username", LocalSocks.user).put("password", LocalSocks.pass)
+    }
+
     fun build(input: BoxInput): BuiltConfig {
         val tags = LinkedHashMap<String, String>()
         val outbounds = JSONArray()
@@ -107,7 +112,7 @@ object BoxConfig {
                 }
             } else if (parsed.usesAmnezia) {
                 val port = input.amneziaPorts[id] ?: return@forEachIndexed
-                JSONObject().put("type", "socks").put("server", "127.0.0.1").put("server_port", port).put("version", "5")
+                localSocks(port)
             } else {
                 // Through a free way: the config connects inside it.
                 JSONObject(parsed.outbound.toString()).also { o -> if (input.throughPort != null) o.put("detour", THROUGH_TAG) }
@@ -118,7 +123,7 @@ object BoxConfig {
         }
         // The free ways are never in Auto: one is only in the config when it was chosen.
         val autoCandidates = tags.values.toList()
-        fun local(tag: String, port: Int) = outbounds.put(JSONObject().put("type", "socks").put("tag", tag).put("server", "127.0.0.1").put("server_port", port).put("version", "5"))
+        fun local(tag: String, port: Int) = outbounds.put(localSocks(port).put("tag", tag))
         input.throughPort?.let { local(THROUGH_TAG, it) }
         input.wayPort?.let { port ->
             val tag = tagOf(input.selected)

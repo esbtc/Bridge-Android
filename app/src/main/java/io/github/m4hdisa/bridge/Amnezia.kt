@@ -21,13 +21,6 @@ import java.util.concurrent.atomic.AtomicReference
 object Amnezia {
     const val SCHEME = "awg"
 
-    /** AmneziaWG's own settings: with any of them, it is AmneziaWG rather than WireGuard. */
-    private val OBFUSCATION = setOf(
-        "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
-        // AWG 3 and 3.1, which Amnezia Free uses
-        "headerprotectionkey", "contentpaddingaddition", "randomtrailers",
-    )
-
     /** Until then its port must be open; the handshake itself may come later. */
     private const val READY_MS = 8_000L
 
@@ -80,19 +73,21 @@ object Amnezia {
     /** The link as a server for the list; sing-box reaches it on libamnezia.so's port, made at connect time. */
     fun parse(link: String): ParsedLink {
         val conf = confOf(link)
-        val s = settings(conf)
-        val iface = s["interface"].orEmpty()
-        val peer = s["peer"].orEmpty()
-        if (iface["privatekey"].isNullOrEmpty() || iface["address"].isNullOrEmpty()) throw LinkException("This WireGuard config has no PrivateKey or Address")
-        if (peer["publickey"].isNullOrEmpty()) throw LinkException("This WireGuard config has no [Peer] PublicKey")
-        val endpoint = peer["endpoint"]?.takeIf { it.isNotEmpty() } ?: throw LinkException("This WireGuard config has no Endpoint")
-        val host = endpoint.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
-        val port = endpoint.substringAfterLast(':', "").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw LinkException("This WireGuard config's Endpoint has no port")
-        val amnezia = iface.any { (k, v) -> k in OBFUSCATION && v.isNotEmpty() && v != "0" && v != "false" }
+        // Every line and value is checked, with exactly one [Peer] (see ConfCheck): the .conf goes to libamnezia.so as it is.
+        val checked = ConfCheck.conf(conf)
+        val host = checked.host
+        val port = checked.port
         val name = URLDecoder.decode(link.substringAfter('#', "").replace("+", "%2B"), "UTF-8").trim()
         // Only says where the server is; the real hop is made at connect time.
         val placeholder = JSONObject().put("type", "wireguard").put("server", host).put("server_port", port)
-        return ParsedLink(name.ifEmpty { "$host:$port" }, host, port, if (amnezia) "amneziawg" else "wireguard", placeholder, amnezia = conf)
+        return ParsedLink(name.ifEmpty { "$host:$port" }, host, port, if (checked.amnezia) "amneziawg" else "wireguard", placeholder, amnezia = conf)
+    }
+
+    /** What a .conf will use, in one line, for the user to see when it is added: kind, server, addresses, routes. */
+    fun summary(conf: String): String {
+        val c = ConfCheck.conf(conf.trim().replace("\r\n", "\n"))
+        val server = if (':' in c.host) "[${c.host}]:${c.port}" else "${c.host}:${c.port}"
+        return "${if (c.amnezia) "AmneziaWG" else "WireGuard"} · $server · ${c.addresses.joinToString(", ")} · AllowedIPs ${c.allowedIps.joinToString(", ")}"
     }
 
     /**
@@ -134,7 +129,8 @@ object Amnezia {
         }.apply { isDaemon = true }.start()
         val until = System.currentTimeMillis() + READY_MS
         while (System.currentTimeMillis() < until && !ready.get() && Programs.exitCode(p) == null) Thread.sleep(100)
-        if (ready.get()) return Opened(port, p) { p.destroy(); file.delete() }
+        // libamnezia.so's port asks for the local password (LocalSocks).
+        if (ready.get()) return Opened(port, p, authed = true) { p.destroy(); file.delete() }
         if (Programs.exitCode(p) != null) Programs.pause(300) { problem.get().isNotEmpty() }
         p.destroy()
         file.delete()

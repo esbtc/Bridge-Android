@@ -650,14 +650,9 @@ func socksDialer(proxy string) func(context.Context, string, string) (net.Conn, 
 			return nil, errors.New("bad address")
 		}
 		port, _ := strconv.Atoi(portText)
-		hello := make([]byte, 2)
-		if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+		if err := offerGreeting(c); err != nil {
 			c.Close()
-			return nil, err
-		}
-		if _, err := io.ReadFull(c, hello); err != nil || hello[0] != 5 || hello[1] != 0 {
-			c.Close()
-			return nil, errors.New("the tunnel for Proton's API wants a password")
+			return nil, fmt.Errorf("the tunnel for Proton's API: %v", err)
 		}
 		req := append([]byte{5, 1, 0, 3, byte(len(host))}, host...)
 		req = append(req, byte(port>>8), byte(port))
@@ -881,13 +876,10 @@ func (t *tunnel) handle(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	b := make([]byte, 262)
-	if _, err := io.ReadFull(c, b[:2]); err != nil || b[0] != 5 {
+	// Only Bulldozer gets in: its local password (localauth.go).
+	if err := acceptGreeting(c); err != nil {
 		return
 	}
-	if _, err := io.ReadFull(c, b[:b[1]]); err != nil {
-		return
-	}
-	_, _ = c.Write([]byte{5, 0})
 	if _, err := io.ReadFull(c, b[:4]); err != nil || b[0] != 5 {
 		return
 	}
@@ -992,7 +984,15 @@ func (t *tunnel) associate(ctx context.Context, c net.Conn) {
 			if err != nil {
 				return
 			}
-			client.Store(from)
+			// Only the first sender on this phone is served (see native/amnezia).
+			if !from.IP.IsLoopback() {
+				continue
+			}
+			if !client.CompareAndSwap(nil, from) {
+				if to := client.Load(); to == nil || !to.IP.Equal(from.IP) || to.Port != from.Port {
+					continue
+				}
+			}
 			if n < 4 || b[2] != 0 {
 				continue
 			}
@@ -1047,14 +1047,9 @@ func dialAssociate(proxy string) (*udpSession, error) {
 		return nil, err
 	}
 	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
-	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+	if err := offerGreeting(c); err != nil {
 		c.Close()
 		return nil, err
-	}
-	hello := make([]byte, 2)
-	if _, err := io.ReadFull(c, hello); err != nil || hello[0] != 5 || hello[1] != 0 {
-		c.Close()
-		return nil, errors.New("it wants a password")
 	}
 	// The address we'll send from isn't known yet: zeros, as RFC 1928 allows.
 	if _, err := c.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {

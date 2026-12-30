@@ -120,6 +120,7 @@ func main() {
 	ifaceType := flag.String("iface-type", "wifi", "Android: wifi, cellular or ethernet")
 	connectFor := flag.Duration("timeout", 3*time.Minute, "how long to wait for a first connection")
 	through := flag.String("through", "", "host:port of a SOCKS5 proxy (a relay of Bridge's) to reach Lantern's servers through")
+	throughAuth := flag.Bool("through-auth", false, "the --through port asks for Bulldozer's local password (BULLDOZER_SOCKS_USER/PASS in the environment)")
 	flag.Parse()
 	if *data == "" {
 		fmt.Fprintln(os.Stderr, "--data is required")
@@ -129,6 +130,9 @@ func main() {
 	if *through != "" {
 		// Read by bridge_upstream.go inside radiance whenever it builds or adds servers.
 		_ = os.Setenv("BRIDGE_UPSTREAM_SOCKS", *through)
+		if *throughAuth {
+			_ = os.Setenv("BRIDGE_UPSTREAM_SOCKS_AUTH", "1")
+		}
 		*data = relayData(ownData)
 	}
 	logs := filepath.Join(*data, "logs")

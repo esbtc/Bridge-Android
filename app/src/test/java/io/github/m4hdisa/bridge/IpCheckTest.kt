@@ -169,9 +169,15 @@ class IpCheckTest {
         assertEquals(listOf(IpCheck.IP_API), asked.toList())
         assertEquals(true, quick.hosting)
         asked.clear()
-        IpCheck.check({ asked += it; cherry.get(it) }, keys = IpCheck.Keys(ipapiIs = "K", ipqs = "Q", scamalytics = "u:s"))
-        assertTrue(asked.contains(IpCheck.ipapiIs("88.216.197.28", "K")))
-        assertTrue(asked.contains(IpCheck.ipqs("88.216.197.28", "Q")))
+        val headers = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+        IpCheck.check({ asked += it; cherry.get(it) }, keys = IpCheck.Keys(ipapiIs = "K", ipqs = "Q", scamalytics = "u:s", ip2location = "L"), getWith = { url, h -> asked += url; headers[url] = h; cherry.get(url) })
+        // The keys go in headers, never in the address.
+        assertTrue(asked.contains(IpCheck.ipapiIs("88.216.197.28")))
+        assertTrue(asked.contains(IpCheck.ipqs("88.216.197.28")))
+        assertEquals(mapOf("Authorization" to "Bearer K"), headers[IpCheck.ipapiIs("88.216.197.28")])
+        assertEquals(mapOf("IPQS-KEY" to "Q"), headers[IpCheck.ipqs("88.216.197.28")])
+        assertEquals(mapOf("Authorization" to "Bearer L"), headers[IpCheck.ip2location("88.216.197.28")])
+        assertTrue(asked.none { "key=K" in it || "/Q/" in it || "key=L" in it })
         assertTrue(asked.any { it.startsWith("https://api11.scamalytics.com/v3/u/") })
         assertEquals(IpCheck.Dnsbl.entries.size, asked.count { it.startsWith("https://dns.google/") })
     }

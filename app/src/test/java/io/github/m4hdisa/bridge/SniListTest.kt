@@ -217,7 +217,9 @@ class SniListTest {
                 runCatching {
                     server.accept().use { s ->
                         val input = java.io.DataInputStream(s.inputStream)
-                        input.readFully(ByteArray(3))
+                        // The greeting: version, how many ways in, the ways (no password and Bulldozer's local password).
+                        val greeting = ByteArray(2).also { input.readFully(it) }
+                        input.readFully(ByteArray(greeting[1].toInt()))
                         s.outputStream.write(byteArrayOf(5, 0))
                         val head = ByteArray(5).also { input.readFully(it) }
                         asked += String(ByteArray(head[4].toInt()).also { input.readFully(it) }) + ":" + input.readUnsignedShort()

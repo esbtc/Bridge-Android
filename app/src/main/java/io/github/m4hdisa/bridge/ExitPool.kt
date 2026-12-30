@@ -220,7 +220,8 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         refillLater()
         active = this
         say(first)
-        return Opened(server.localPort, check = { !stopped.get() && current != null }) { stop() }
+        // The front port passes bytes on to the exit's own Xray port, which asks for the local password: so does it.
+        return Opened(server.localPort, check = { !stopped.get() && current != null }, authed = true) { stop() }
     }
 
     fun stop() {
@@ -337,7 +338,7 @@ class ExitPool(private val context: Context, private val note: (String) -> Unit)
         val log = File(context.cacheDir, "$name.log").also { it.delete() }
         val xray = XrayProcess(context, name)
         // Plain VLESS and Trojan go through a relay inside the same Xray (Xray.needsRelay); its hop goes through the way in too.
-        val config = Xray.config(picked.indices.map { Xray.Entry(ports[it], picked[it].outbound, if (Xray.needsRelay(picked[it].outbound)) Programs.freePort() else null) }, "", "", through = entry)
+        val config = Xray.config(picked.indices.map { Xray.Entry(ports[it], picked[it].outbound, if (Xray.needsRelay(picked[it].outbound)) Programs.freePort() else null) }, LocalSocks.user, LocalSocks.pass, through = entry)
         try {
             xray.start(config, ports[0], log)
         } catch (e: IOException) {

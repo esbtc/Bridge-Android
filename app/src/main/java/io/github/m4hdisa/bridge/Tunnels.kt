@@ -52,10 +52,13 @@ class Tunnels(private val context: Context, private val log: File, private val a
         if (stopped) it.stop()
     }
 
-    /** Opens one tunnel: straight from this phone, or through the one on `through`. */
-    fun openHop(hop: Hop, through: Int?, inside: WayKind?, halt: () -> Boolean, say: (Int, String) -> Unit = { _, _ -> }): Opened {
+    /**
+     * Opens one tunnel: straight from this phone, or through the one on `through`. `forFirefox`: Firefox VPN's core goes
+     * inside it, which can't give Bulldozer's local password, so this one's port asks for none (LocalSocks).
+     */
+    fun openHop(hop: Hop, through: Int?, inside: WayKind?, halt: () -> Boolean, forFirefox: Boolean = false, say: (Int, String) -> Unit = { _, _ -> }): Opened {
         if (!free.installed(hop.kind)) throw IOException("${hop.kind.label} isn't available on this phone")
-        val o = FreeWays.Options(through, inside?.id, apart, say, halt)
+        val o = FreeWays.Options(through, inside?.id, apart, say, halt, openPort = forFirefox)
         val opened = when (hop.kind) {
             WayKind.Opera, WayKind.VeePN, WayKind.OneVPN, WayKind.VpnGate -> free.openNetwork(hop.kind, hop.location, o)
             WayKind.Tor -> free.openTor(hop.location, o)
@@ -159,7 +162,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
             note("Connecting to $name${if (hop.location.isNotEmpty()) " (${hop.location})" else ""}${around?.let { " through $it" } ?: ""}")
             progress(if (around != null) Step(R.string.progress_through, listOf(name, around), hops) else Step(R.string.progress_to, listOf(name), hops))
             val opened = try {
-                openHop(hop, outer?.port, before?.kind, off) { res, arg -> progress(Step(res, listOf(arg), hops)) }
+                openHop(hop, outer?.port, before?.kind, off, forFirefox = hops.getOrNull(i + 1)?.kind == WayKind.Firefox) { res, arg -> progress(Step(res, listOf(arg), hops)) }
             } catch (e: IOException) {
                 if (off()) throw e
                 // Psiphon inside Firefox VPN didn't answer: Firefox VPN alone works, and the Dashboard says so.
@@ -197,7 +200,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
         val name = hop.kind.label
         note("Connecting to ${server.name} (your server) as the relay for $name")
         progress(Step(R.string.progress_to, listOf(server.name), listOf(hop)))
-        val relay = OwnRelay.open(context, server, log)
+        val relay = OwnRelay.open(context, server, log, forFirefox = inside(hop)[0].kind == WayKind.Firefox)
         open += relay
         if (off()) throw IOException("cancelled")
         note("${server.name} answered (local SOCKS ${relay.port}); connecting to $name through it")
@@ -238,7 +241,7 @@ class Tunnels(private val context: Context, private val log: File, private val a
             var outer: Opened? = null
             var opened: Opened? = null
             try {
-                if (relay != null) outer = openHop(Hop(relay), null, null, halt)
+                if (relay != null) outer = openHop(Hop(relay), null, null, halt, forFirefox = hop.kind == WayKind.Firefox)
                 if (halt()) throw IOException("cancelled")
                 opened = openHop(hop, outer?.port, relay, halt)
                 if (!Net.pingThroughSocks(opened.port, 8_000) && !Net.pingThroughSocks(opened.port, 8_000)) throw IOException("connected, but nothing got through")

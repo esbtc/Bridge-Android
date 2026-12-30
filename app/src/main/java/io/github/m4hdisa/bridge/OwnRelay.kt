@@ -39,13 +39,18 @@ object OwnRelay {
     fun usable(server: Server): Boolean = outbound(server.link) != null
 
     /** Starts Xray for `server` and returns its local SOCKS port once it answers. */
-    fun open(context: Context, server: Server, log: File): Opened {
+    /** `forFirefox`: Firefox VPN's core goes inside it and can't give the local password, so the port asks for none. */
+    fun open(context: Context, server: Server, log: File, forFirefox: Boolean = false): Opened {
         val outbound = outbound(server.link) ?: throw IOException("${server.name} can't be a relay: only VLESS, VMess, Trojan and Shadowsocks links can")
         val xray = XrayProcess(context, "xray-relay")
         val port = Programs.freePort()
         val entry = Xray.Entry(port, outbound, if (Xray.needsRelay(outbound)) Programs.freePort() else null)
-        // No password on the port: the free ways' programs dial it as a plain local SOCKS proxy, as they do each other.
-        xray.start(Xray.config(listOf(entry), "", ""), port, log)
-        return Opened(port, check = { xray.running }) { xray.stop() }
+        // Bulldozer's local password on the port (LocalSocks): the free ways' programs give it, as they do to each other's.
+        if (forFirefox) {
+            xray.start(Xray.config(listOf(entry), "", ""), port, log)
+            return Opened(port, check = { xray.running }) { xray.stop() }
+        }
+        xray.start(Xray.config(listOf(entry), LocalSocks.user, LocalSocks.pass), port, log)
+        return Opened(port, check = { xray.running }, authed = true) { xray.stop() }
     }
 }
