@@ -47,6 +47,8 @@ class ConnectTest {
         context.getSharedPreferences("bridge", Context.MODE_PRIVATE).edit().clear().commit()
         // The Telegram invite would cover the pages.
         Store(context).telegramAsked = true
+        // The one-time kill switch question would cover them too.
+        Store(context).killOffered = true
     }
 
     @After

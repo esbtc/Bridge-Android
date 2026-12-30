@@ -254,6 +254,10 @@ private fun ConnectionCard(model: AppModel, canConnect: Boolean, mapHeight: Dp) 
                 }
             }
         }
+        // The kill switch is on but couldn't hold traffic back: said here too, not only in the notification.
+        model.killProblem?.let { problem ->
+            Text(problem, style = MaterialTheme.typography.bodySmall, color = Bridge.warning, modifier = Modifier.padding(horizontal = 4.dp))
+        }
         // How clean the exit's address looks (IpCheck), and "Next exit" through the public exits.
         val report = model.ipReport?.takeIf { running && health.state != Health.State.Failed && (it.ip == health.ip || model.ipReportFor == health.ip) }
         // The star: keeps the exit in use (see Favorite); read again as the exit changes.

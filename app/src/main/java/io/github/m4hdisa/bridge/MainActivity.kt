@@ -64,6 +64,7 @@ import io.github.m4hdisa.bridge.ui.AddServersSheetContent
 import io.github.m4hdisa.bridge.ui.AppsPage
 import io.github.m4hdisa.bridge.ui.BackgroundPrompt
 import io.github.m4hdisa.bridge.ui.AmneziaCaptchaDialog
+import io.github.m4hdisa.bridge.ui.KillSwitchOfferDialog
 import io.github.m4hdisa.bridge.ui.Bridge
 import io.github.m4hdisa.bridge.ui.BridgeTheme
 import io.github.m4hdisa.bridge.ui.BusyBar
@@ -294,6 +295,7 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
     model.amneziaCaptcha?.let { captcha ->
         AmneziaCaptchaDialog(captcha, onAnswer = { model.answerCaptcha(it) })
     }
+    if (model.killOffer) KillSwitchOfferDialog(onAnswer = { model.answerKillOffer(it) })
     if (publicDialog) {
         PublicConfigsDialog(onConfirm = {
             publicDialog = false

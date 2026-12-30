@@ -167,15 +167,25 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     private fun raiseBlockLocked(): Boolean {
         if (blocker != null) return true
-        if (prepare(this) != null) return false
+        blockProblem = null
+        if (prepare(this) != null) {
+            blockProblem = getString(R.string.kill_fail_permission)
+            return false
+        }
         val store = Store(this)
         val builder = Builder().setSession(getString(R.string.app_name)).setMtu(BLOCK_MTU)
         runCatching {
             builder.addAddress(BLOCK_ADDRESS, 30).addRoute("0.0.0.0", 0).addDnsServer(BLOCK_DNS)
-            builder.addAddress(BLOCK_ADDRESS6, 126).addRoute("::", 0)
         }.onFailure {
             Log.w(TAG, "kill switch: no addresses", it)
+            blockProblem = getString(R.string.kill_fail_interface, it.message ?: it.toString())
             return false
+        }
+        // IPv6 on its own: when the phone can't take it, IPv4 is still held back, and the user is told IPv6 isn't.
+        var noIpv6: Throwable? = null
+        runCatching { builder.addAddress(BLOCK_ADDRESS6, 126).addRoute("::", 0) }.onFailure {
+            Log.w(TAG, "kill switch: no IPv6 route", it)
+            noIpv6 = it
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -193,14 +203,59 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 }
             }
             // No chosen app is installed: an empty list would put every app on it.
-            if (!any) return false
+            if (!any) {
+                blockProblem = getString(R.string.kill_fail_apps)
+                return false
+            }
         } else {
             runCatching { builder.addDisallowedApplication(packageName) }
         }
-        val fd = runCatching { builder.establish() }.onFailure { Log.w(TAG, "kill switch: no interface", it) }.getOrNull() ?: return false
+        val made = runCatching { builder.establish() }.onFailure { Log.w(TAG, "kill switch: no interface", it) }
+        val fd = made.getOrNull()
+        if (fd == null) {
+            // establish() gives null when the VPN permission was taken away meanwhile.
+            blockProblem = made.exceptionOrNull()?.let { getString(R.string.kill_fail_interface, it.message ?: it.toString()) } ?: getString(R.string.kill_fail_permission)
+            return false
+        }
         blocker = fd
         warpNote("Kill switch: traffic is held back until the tunnel is up again")
+        noIpv6?.let { blockFailed(getString(R.string.kill_fail_ipv6, it.message ?: it.toString())) }
         return true
+    }
+
+    /** Why the last block couldn't go up, for the user. */
+    @Volatile
+    private var blockProblem: String? = null
+
+    /**
+     * The kill switch is on but couldn't hold traffic back: said where the user sees it (a notification of its own,
+     * the dashboard and the log), never passed over in silence.
+     */
+    private fun blockFailed(why: String? = blockProblem) {
+        val text = getString(R.string.kill_failed, why ?: getString(R.string.kill_fail_unknown))
+        warpNote("Kill switch: $text")
+        Log.w(TAG, "kill switch: $text")
+        runCatching {
+            val manager = getSystemService(NotificationManager::class.java)
+            val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            manager.notify(
+                KILL_NOTIFICATION_ID,
+                NotificationCompat.Builder(this, CHANNEL)
+                    .setContentTitle(getString(R.string.kill_failed_title))
+                    .setContentText(text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
+        VpnState.killProblem = text
+    }
+
+    /** Holds traffic back while the tunnel is down or being switched; says so when it can't. */
+    private fun holdTraffic() {
+        if (raiseBlock()) VpnState.blocking(true) else blockFailed()
     }
 
     /** Lets go of the empty interface; when no real tunnel took its place, the network is free again. */
@@ -213,7 +268,9 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     /** A connect failed. With the kill switch on and Bulldozer connecting by itself, traffic stays blocked and it tries again. */
     private fun failStart(error: String, byItself: Boolean) {
-        if (kill.failed(byItself) == KillSwitch.After.Block && raiseBlock()) {
+        val after = kill.failed(byItself)
+        if (after == KillSwitch.After.Block && !raiseBlock()) blockFailed()
+        if (after == KillSwitch.After.Block && blocker != null) {
             // Whatever of the connection did start goes; the empty tunnel stays.
             tearDown()
             val wait = kill.retryInMs()
@@ -247,7 +304,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         Thread {
             synchronized(lock) {
                 if (stopping) return@synchronized
-                if (kill.lost() && raiseBlock()) VpnState.blocking(true)
+                if (kill.lost()) holdTraffic()
                 tearDown()
                 VpnState.set(VpnState.Status.Starting)
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(statusLine())) }
@@ -266,9 +323,13 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         if (stopping) return@synchronized
         val gen = generation
         fun cancelled() = stopping || gen != generation
+        // A connect the user started begins with no kill switch problem shown.
+        if (!byItself) VpnState.killProblem = null
         // Kill switch: nothing leaves outside the tunnel while it is being made. A connect the user just started
         // shows as connecting; one Bulldozer makes by itself (after a drop or a switch) shows the block.
-        if (kill.starting(byItself) && raiseBlock() && byItself) VpnState.blocking(true)
+        if (kill.starting(byItself)) {
+            if (!raiseBlock()) blockFailed() else if (byItself) VpnState.blocking(true)
+        }
         try {
             val store = Store(this)
             val clash = LocalAccess(freePort(), "", secret())
@@ -529,6 +590,9 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     /** Ends the connection's parts: the tunnel, sing-box, Xray, WARP and the network watch. */
     private fun tearDown() {
         VpnState.session = null
+        // The addresses the old tunnel left out of the VPN go with it: the next one works out its own, and a block
+        // raised meanwhile leaves nothing out.
+        leftOut = emptyList()
         runCatching { tun?.close() }
         tun = null
         runCatching { server?.closeService() }
@@ -546,7 +610,14 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         monitor = null
     }
 
-    override fun onRevoke() = stopVpn()
+    /**
+     * Another VPN took over, or the user took Bulldozer's VPN permission away: Android has already taken the tunnel
+     * (and the kill switch's block) down. The state says so, rather than a plain disconnect.
+     */
+    override fun onRevoke() {
+        if (stopping) return
+        fail(getString(if (Store(this).killSwitch) R.string.vpn_revoked_kill else R.string.vpn_revoked))
+    }
 
     /**
      * Checks a connection through a free way every few seconds with a real request through it, and
@@ -708,7 +779,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             synchronized(lock) {
                 if (!isLive(from)) return@synchronized
                 // Kill switch: the empty tunnel takes over before the old one goes, so nothing leaks in between.
-                if (kill.lost() && raiseBlock()) VpnState.blocking(true)
+                if (kill.lost()) holdTraffic()
                 tearDown()
                 VpnState.set(VpnState.Status.Starting)
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(statusLine())) }
@@ -967,7 +1038,11 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     override fun createBridge(options: BridgeOptions?): BridgeSession = error("not supported")
 
-    override fun serviceStop() = stopVpn()
+    /** sing-box itself stopped the service (its core ended): said as such, not as the user's own disconnect. */
+    override fun serviceStop() {
+        if (stopping) return
+        fail(getString(R.string.core_stopped))
+    }
 
     override fun serviceReload() {}
 
@@ -1013,6 +1088,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         private const val TAG = "Bridge"
         private const val CHANNEL = "vpn"
         private const val NOTIFICATION_ID = 1
+        private const val KILL_NOTIFICATION_ID = 3
         /** The kill switch's empty tunnel: addresses of its own, and a DNS server inside it that never answers. */
         private const val BLOCK_ADDRESS = "172.19.0.1"
         private const val BLOCK_ADDRESS6 = "fdfe:dcba:9876::1"

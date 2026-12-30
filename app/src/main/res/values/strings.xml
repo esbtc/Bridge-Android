@@ -662,4 +662,20 @@
     <string name="ipchecking_signin_failed">Sign-in requests that failed: %1$s</string>
     <string name="ipchecking_browser">Open ipcheck.ing in your browser</string>
     <string name="ipchecking_browser_note">Your browser goes through the VPN too (unless Per-App mode leaves it out), but its score can\'t come back to Home.</string>
+    <string name="conf_invalid_why">That config was refused: %1$s</string>
+    <string name="conf_added">Added: %1$s</string>
+    <string name="kill_fail_permission">Bulldozer doesn\'t have the VPN permission right now (another VPN app may have taken it)</string>
+    <string name="kill_fail_interface">Android wouldn\'t open the blocking interface: %1$s</string>
+    <string name="kill_fail_apps">the per-app choice couldn\'t be applied to the block</string>
+    <string name="kill_fail_ipv6">IPv6 couldn\'t be blocked: %1$s</string>
+    <string name="kill_fail_unknown">the reason isn\'t known</string>
+    <string name="kill_failed">The kill switch couldn\'t hold traffic back, so apps may use your own line: %1$s. For a block Android itself keeps, turn on Always-on VPN and Block connections without VPN for Bulldozer in Android\'s VPN settings.</string>
+    <string name="kill_failed_title">Kill switch isn\'t blocking</string>
+    <string name="kill_offer_title">Turn on the kill switch?</string>
+    <string name="kill_offer_body">While the tunnel is down, reconnecting or switching exits, the kill switch keeps apps on the VPN off the internet instead of letting them use your own line. It starts with the next connection or reconnect. You can change it any time in Settings.</string>
+    <string name="kill_offer_on">Turn on</string>
+    <string name="kill_offer_not_now">Not now</string>
+    <string name="vpn_revoked">The VPN was turned off: another VPN app took over, or it was switched off in Android\'s settings.</string>
+    <string name="vpn_revoked_kill">The VPN was turned off: another VPN app took over, or it was switched off in Android\'s settings. The kill switch can\'t block anything now, so apps use your own line.</string>
+    <string name="core_stopped">The connection\'s core stopped unexpectedly. Connect again.</string>
 </resources>

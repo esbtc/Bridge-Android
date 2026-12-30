@@ -274,6 +274,11 @@ class Store(context: Context) {
         get() = prefs.getBoolean("killSwitch", false)
         set(value) = prefs.edit().putBoolean("killSwitch", value).apply()
 
+    /** The kill switch was offered on a first connect (asked once, whatever the answer). */
+    var killOffered: Boolean
+        get() = prefs.getBoolean("killOffered", false)
+        set(value) = prefs.edit().putBoolean("killOffered", value).apply()
+
     /** A short soft sound on connect and on disconnect. On by default. */
     var sounds: Boolean
         get() = prefs.getBoolean("sounds", true)

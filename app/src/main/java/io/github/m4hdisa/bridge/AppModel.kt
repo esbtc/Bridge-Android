@@ -211,6 +211,10 @@ class AppModel(context: Context) {
     /** The kill switch holds traffic back now (VpnState.blocking). Before init, which reads it. */
     var killBlocking by mutableStateOf(VpnState.blocking)
         private set
+
+    /** The kill switch couldn't hold traffic back (VpnState.killProblem), shown on Home until the next connection. */
+    var killProblem by mutableStateOf(VpnState.killProblem)
+        private set
     var traffic by mutableStateOf(Traffic())
         private set
 
@@ -502,7 +506,11 @@ class AppModel(context: Context) {
         progressArgs = VpnState.progressArgs
         trying = VpnState.trying
         killBlocking = VpnState.blocking
+        killProblem = VpnState.killProblem
         if (wasRunning && status == VpnState.Status.Running) return
+        // After the first connection that works, the kill switch is offered once (never before: it mustn't stand in
+        // the way of connecting). Posted, as this first runs while the model is still being made.
+        if (status == VpnState.Status.Running) ui { if (!store.killSwitch && !store.killOffered) killOffer = true }
         if (status == VpnState.Status.Starting && startingAt == null) {
             startingAt = System.currentTimeMillis()
             startingFor = selected
@@ -1403,6 +1411,17 @@ class AppModel(context: Context) {
 
     var killSwitch by mutableStateOf(store.killSwitch)
         private set
+
+    /** The one-time question about the kill switch is on screen (after the first connection that works). */
+    var killOffer by mutableStateOf(false)
+        private set
+
+    /** The answer to it: either way it isn't asked again. On applies from the next connection or reconnect. */
+    fun answerKillOffer(on: Boolean) {
+        store.killOffered = true
+        killOffer = false
+        if (on) changeKillSwitch(true)
+    }
     var sounds by mutableStateOf(store.sounds)
         private set
 

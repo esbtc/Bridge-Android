@@ -71,6 +71,14 @@ object VpnState {
         }
     }
 
+    /** The kill switch is on but couldn't hold traffic back when it last had to (BridgeVpnService.blockFailed); null otherwise. */
+    @Volatile
+    var killProblem: String? = null
+        set(value) {
+            field = value
+            main.post { listeners.toList().forEach { it() } }
+        }
+
     fun addListener(listener: () -> Unit) {
         listeners += listener
     }

@@ -930,6 +930,22 @@ fun ConfDialog(onAdd: (String, String?) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Asked once, after the first connection that works: the kill switch, off unless the user turns it on here or in
+ * Settings. The connection is already up either way.
+ */
+@Composable
+fun KillSwitchOfferDialog(onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        containerColor = Bridge.popover,
+        title = { Text(stringResource(R.string.kill_offer_title), style = MaterialTheme.typography.titleLarge) },
+        text = { Text(stringResource(R.string.kill_offer_body), style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { PrimaryButton(stringResource(R.string.kill_offer_on), { onAnswer(true) }) },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.kill_offer_not_now), color = Bridge.mutedForeground) } },
+    )
+}
+
 /** Amnezia's gateway asks for the digits in a picture before it makes a config for a vpn:// key. */
 @Composable
 fun AmneziaCaptchaDialog(captcha: AmneziaKey.Captcha, onAnswer: (String?) -> Unit) {

@@ -657,4 +657,20 @@
     <string name="ipchecking_signin_failed">درخواست‌های ورودی که ناموفق بودند: %1$s</string>
     <string name="ipchecking_browser">باز کردن ipcheck.ing در مرورگر خودتان</string>
     <string name="ipchecking_browser_note">مرورگر شما هم از راه VPN می‌رود (مگر این‌که در حالت برنامه‌محور بیرون مانده باشد)، اما امتیازش به صفحه‌ی اصلی برنمی‌گردد.</string>
+    <string name="conf_invalid_why">این کانفیگ پذیرفته نشد: %1$s</string>
+    <string name="conf_added">افزوده شد: %1$s</string>
+    <string name="kill_fail_permission">Bulldozer الان اجازه‌ی VPN را ندارد (شاید برنامه‌ی VPN دیگری آن را گرفته باشد)</string>
+    <string name="kill_fail_interface">اندروید رابط مسدودکننده را باز نکرد: %1$s</string>
+    <string name="kill_fail_apps">انتخاب برنامه‌ها روی مسدودسازی اعمال نشد</string>
+    <string name="kill_fail_ipv6">IPv6 مسدود نشد: %1$s</string>
+    <string name="kill_fail_unknown">دلیلش معلوم نیست</string>
+    <string name="kill_failed">کلید قطع اضطراری نتوانست ترافیک را نگه دارد، پس برنامه‌ها ممکن است از اینترنت خودتان بروند: %1$s. برای مسدودسازی‌ای که خود اندروید نگه می‌دارد، در تنظیمات VPN اندروید برای Bulldozer گزینه‌های VPN همیشه روشن و مسدود کردن اتصال‌های بدون VPN را روشن کنید.</string>
+    <string name="kill_failed_title">کلید قطع اضطراری مسدود نمی‌کند</string>
+    <string name="kill_offer_title">کلید قطع اضطراری روشن شود؟</string>
+    <string name="kill_offer_body">وقتی تونل قطع است، دوباره وصل می‌شود یا خروجی عوض می‌شود، کلید قطع اضطراری برنامه‌های داخل VPN را از اینترنت دور نگه می‌دارد تا از اینترنت خودتان نروند. از اتصال یا اتصال دوباره‌ی بعدی شروع می‌شود. هر وقت خواستید در تنظیمات عوضش کنید.</string>
+    <string name="kill_offer_on">روشن کن</string>
+    <string name="kill_offer_not_now">فعلاً نه</string>
+    <string name="vpn_revoked">VPN خاموش شد: برنامه‌ی VPN دیگری جایش را گرفت، یا در تنظیمات اندروید خاموش شد.</string>
+    <string name="vpn_revoked_kill">VPN خاموش شد: برنامه‌ی VPN دیگری جایش را گرفت، یا در تنظیمات اندروید خاموش شد. کلید قطع اضطراری حالا چیزی را مسدود نمی‌کند، پس برنامه‌ها از اینترنت خودتان می‌روند.</string>
+    <string name="core_stopped">هسته‌ی اتصال ناگهان متوقف شد. دوباره وصل شوید.</string>
 </resources>
