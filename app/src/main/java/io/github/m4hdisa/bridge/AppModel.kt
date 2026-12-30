@@ -289,6 +289,8 @@ class AppModel(context: Context) {
         VpnState.addListener(stateListener)
         WarpRunner.onNames = { loadNames() }
         loadNames()
+        // Saved secrets that won't decrypt look empty; say so, and Store keeps them unwritten-over.
+        if (store.unreadableSecrets.isNotEmpty()) say(R.string.secrets_unreadable)
         onVpnState()
         findHome()
         tellIfCut()

@@ -36,6 +36,24 @@ class VaultTest {
     }
 
     @Test
+    fun `an unreadable kept value may not be overwritten, everything else may`() {
+        val made = Vault.encrypt("my-servers", key)!!
+        // Key lost or changed, or no key at all: the ciphertext is preserved, never written over.
+        assertTrue(Vault.unreadable(made, other))
+        assertFalse(Vault.mayOverwrite(made, other))
+        assertTrue(Vault.unreadable(made, null))
+        assertFalse(Vault.mayOverwrite(made, null))
+        assertFalse(Vault.mayOverwrite(made.dropLast(2) + "00", key))
+        // Normal paths unaffected: readable, plain and absent values can be replaced.
+        assertFalse(Vault.unreadable(made, key))
+        assertTrue(Vault.mayOverwrite(made, key))
+        assertTrue(Vault.mayOverwrite("plain-old-value", key))
+        assertTrue(Vault.mayOverwrite("plain-old-value", null))
+        assertTrue(Vault.mayOverwrite(null, key))
+        assertTrue(Vault.mayOverwrite(null, null))
+    }
+
+    @Test
     fun `migration only replaces a plain value with a form that reads back as itself`() {
         val made = Vault.migrated("my-config", key)!!
         assertEquals("my-config", Vault.decrypt(made, key))

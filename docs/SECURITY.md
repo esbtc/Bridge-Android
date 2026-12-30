@@ -30,6 +30,8 @@ https://github.com/esbtc/Bridge-Android/issues.
   exit trustworthy. Use HTTPS, and don't sign in to important accounts through a public exit.
 - **Storage.** Your configs, subscription URLs, account/API keys, starred exits and the pinned public exit are
   encrypted with a key in the Android Keystore (AES-GCM); older plain copies are moved over on first start.
+  If a value can't be decrypted (the Keystore key is gone), it looks empty but is kept untouched and never
+  written over, and the app warns about it.
   Working files the cores themselves keep (their own state, logs, the public list) are still plain in the app's
   private storage. A rooted phone, a backup tool with root, or a forensic copy of the phone can read those, and
   a rooted phone can ask the Keystore to decrypt the rest while it runs.

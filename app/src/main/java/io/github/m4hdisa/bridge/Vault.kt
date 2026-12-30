@@ -92,6 +92,18 @@ object Vault {
         return made.takeIf { decrypt(it, key) == plain }
     }
 
+    /**
+     * A kept value that is encrypted but cannot be read back (Keystore key lost or changed, or no
+     * key at all right now). Such a value must never be overwritten: the list it holds reads as
+     * empty, so the first thing the user adds would silently replace the old data for good.
+     * Keeping the ciphertext leaves the data recoverable if the key comes back.
+     */
+    fun unreadable(kept: String?, key: SecretKey?): Boolean =
+        isEncrypted(kept) && (key == null || decrypt(kept!!, key) == null)
+
+    /** Whether a kept value may be replaced by a new one; only an unreadable one may not. */
+    fun mayOverwrite(kept: String?, key: SecretKey?): Boolean = !unreadable(kept, key)
+
     private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 
     private fun String.unhex(): ByteArray? {

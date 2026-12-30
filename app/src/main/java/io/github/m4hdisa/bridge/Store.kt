@@ -97,12 +97,25 @@ class Store(context: Context) {
     private fun secretText(key: String): String? {
         val kept = prefs.getString(key, null) ?: return null
         if (!Vault.isEncrypted(kept)) return kept
-        // Undecryptable (key gone or changed): say nothing rather than wipe it; it stays in place.
+        // Undecryptable (key gone or changed): reads as nothing, but stays in place; see unreadableSecrets.
         return Vault.key()?.let { Vault.decrypt(kept, it) }
     }
 
+    /**
+     * Secret values that are kept encrypted but cannot be decrypted (Keystore key lost or changed).
+     * They read as empty, so writing over them would lose the old data for good; putSecret refuses
+     * to replace them and the app warns instead, keeping the ciphertext for if the key returns.
+     */
+    val unreadableSecrets: List<String>
+        get() {
+            val key = Vault.key()
+            return SECRET_KEYS.filter { Vault.unreadable(prefs.getString(it, null), key) }
+        }
+
     /** Keeps a secret value encrypted when the Keystore gives a key; plain only when it can't. */
     private fun putSecret(edit: android.content.SharedPreferences.Editor, key: String, plain: String?) {
+        // Never overwrite a value that can't be read back: it only looks empty (see unreadableSecrets).
+        if (!Vault.mayOverwrite(prefs.getString(key, null), Vault.key())) return
         val made = plain?.let { p -> Vault.key()?.let { Vault.migrated(p, it) } }
         edit.putString(key, made ?: plain)
     }
