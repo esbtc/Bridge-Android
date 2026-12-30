@@ -4,44 +4,57 @@ on:
   push:
     branches: [publish]
 permissions:
-  contents: write
+  contents: read
   actions: read
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: "52620461217"
-      TAG: bulldozer-test-10
+      RUN_ID: "52648247799"
+      TAG: bulldozer-test-11
     steps:
       - name: Get the debug APKs from the CI run
         run: gh run download "$RUN_ID" -R "${{ github.repository }}" -n bulldozer-debug-apks -D apks && ls -l apks
+      - name: Write SHA-256 checksums
+        run: cd apks && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Publish them as a pre-release
         run: |
           cat > notes.md <<'NOTES'
           Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 10 (fixes signing in to ipcheck.ing inside Bulldozer):
-          - Sign in with Google or GitHub now opens its sign-in window inside Bulldozer, over the page and through the same tunnel; it closes by itself when you're signed in, and the page reloads signed in. Test 9 couldn't open that window, which gave "auth/network-request-failed" or "The requested action is invalid".
-          - The page and its sign-in window present themselves as Chrome on Android, so Google accepts the sign-in. If Google still says this browser isn't allowed, use GitHub.
-          - Bulldozer's local proxy password is now given to every connection the page opens (test 9 gave it only 3 times, so later requests, such as the sign-in's, could fail).
-          - On public exits, the exit is kept while ipcheck.ing is open, so the whole sign-in is from one address (Next exit still moves it).
-          - Once signed in, the score can appear a few seconds after the page: Bulldozer keeps reading the page while it is open and Home shows "ipcheck.ing: N/100 (checked HH:MM)" for the current exit as soon as it appears.
-          - If a sign-in request fails, the screen names it (for example "apis.google.com (net::ERR_TIMED_OUT)"); please send a screenshot of that line.
-          - New secondary button: open ipcheck.ing in your own browser (it goes through the VPN unless Per-App mode leaves it out). Its score can't come back to Home.
-          Still: WebRTC off on the page, no direct fallback, nothing sent to ipcheck.ing unless you open it.
+          Bulldozer is a changed version of Bridge, not the official Bridge. Test build 11 (security hardening, no new features):
+          - Config files and vpn:// keys are checked before they are used: a key can no longer add a hidden second peer or inject settings, and an imported .conf shows what will be used.
+          - Most local proxy ports now need a random password made for each run (AmneziaWG, the OpenVPN ways, Proton, the relay and the Xray-based ways), so another app on the phone can't quietly use the tunnel.
+          - Kill switch: if the block can't go up you now see it, and it is offered once after the first connection that works.
+          - ipcheck.ing window: the proxy password goes only to Bulldozer's own local proxy, pages can't reach local or private addresses, navigation is limited to ipcheck.ing and its sign-in hosts, and a new "Sign out & clear ipcheck.ing data" button clears its cookies and storage.
+          - Requests no longer follow https to http redirects, and IP-check API keys go in headers where the service allows it.
+          - The old v1 key API endpoint is https only, refuses private and loopback addresses, and can't redirect to another host.
+          - AmneziaWG through a relay: the server name is resolved through the relay, not on the local network, and AWG configs are left out when the relay can't carry UDP.
+          - Public exits: configs with allowInsecure are dropped, and a public exit's score is labelled "Self-reported by exit".
+          - Build: the public-exit seed is pinned to a commit and checked by SHA-256, GitHub Actions are pinned to commit SHAs, and each release now includes SHA256SUMS.txt.
+          - README (EN and FA) points at Bulldozer's own releases, the in-app privacy text is accurate, favorites older than 14 days show a hint, and docs/SECURITY.md lists what is still open.
+          - Still open, listed in docs/SECURITY.md: encrypted storage of saved secrets (Keystore), passwords on the local ports of Tor, Geph, Aether/WARP, Psiphon, Lantern, the Firefox core and Xray's internal relay, and a separate profile for the ipcheck.ing window.
           Also: favorite exits, kill switch, IP quality score, public exits behind WARP, Geph, Browsec, WARP, AmneziaWG / WireGuard configs and AmneziaVPN vpn:// keys.
-          Signed with a debug key. Most phones: app-arm64-v8a-debug.apk.
+          Signed with a debug key. Most phones: app-arm64-v8a-debug.apk. Checksums: SHA256SUMS.txt.
 
           بولدوزر نسخه‌ی تغییریافته‌ی Bridge است، نه Bridge رسمی. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk
-          نسخه‌ی آزمایشی ۱۰ (درست شدن ورود به ipcheck.ing داخل بولدوزر):
-          - ورود با گوگل یا گیت‌هاب حالا پنجره‌ی ورودش را داخل بولدوزر، روی صفحه و از همان تونل باز می‌کند؛ وقتی وارد شدید خودش بسته می‌شود و صفحه واردشده دوباره بار می‌شود. نسخه‌ی ۹ نمی‌توانست این پنجره را باز کند و برای همین «auth/network-request-failed» یا «The requested action is invalid» می‌داد.
-          - صفحه و پنجره‌ی ورود خود را Chrome اندروید معرفی می‌کنند تا گوگل ورود را بپذیرد. اگر گوگل باز هم گفت این مرورگر مجاز نیست، با گیت‌هاب وارد شوید.
-          - رمز پراکسی محلی بولدوزر حالا به همه‌ی اتصال‌های صفحه داده می‌شود (نسخه‌ی ۹ فقط سه بار می‌داد و درخواست‌های بعدی، مثل درخواست‌های ورود، ممکن بود ناموفق شوند).
-          - روی خروجی‌های عمومی، تا ipcheck.ing باز است خروجی عوض نمی‌شود تا تمام ورود از یک آدرس باشد («خروجی بعدی» همچنان آن را عوض می‌کند).
-          - بعد از ورود، امتیاز ممکن است چند ثانیه بعد از صفحه بیاید: بولدوزر تا صفحه باز است آن را می‌خواند و صفحه‌ی اصلی به محض آمدن امتیاز، «ipcheck.ing: N/100 (بررسی در HH:MM)» را برای خروجی فعلی نشان می‌دهد.
-          - اگر درخواستی از ورود ناموفق شود، صفحه نامش را نشان می‌دهد (مثلاً «apis.google.com (net::ERR_TIMED_OUT)»)؛ لطفاً از آن خط اسکرین‌شات بفرستید.
-          - دکمه‌ی دوم تازه: باز کردن ipcheck.ing در مرورگر خودتان (از راه VPN می‌رود مگر این‌که در حالت برنامه‌محور بیرون مانده باشد). امتیاز آن به صفحه‌ی اصلی برنمی‌گردد.
-          مثل قبل: WebRTC در صفحه خاموش است، هیچ راه مستقیمی بدون تونل نیست و تا خودتان باز نکنید چیزی به ipcheck.ing فرستاده نمی‌شود.
+          نسخه‌ی آزمایشی ۱۱ (امنیت، بدون قابلیت تازه):
+          - فایل‌های کانفیگ و کلیدهای vpn:// قبل از استفاده بررسی می‌شوند: دیگر یک کلید نمی‌تواند یک peer دوم پنهانی اضافه کند یا تنظیمات تزریق کند، و کانفیگ .conf واردشده نشان می‌دهد چه چیزی استفاده می‌شود.
+          - بیشتر پورت‌های پراکسی محلی حالا یک رمز تصادفی مخصوص هر اجرا می‌خواهند (AmneziaWG، راه‌های OpenVPN، Proton، رله و راه‌های Xray)، تا اپ دیگری روی گوشی نتواند بی‌صدا از تونل استفاده کند.
+          - کیل‌سوییچ: اگر بلوکه بالا نیاید می‌بینید، و یک بار بعد از اولین اتصال موفق پیشنهاد می‌شود.
+          - پنجره‌ی ipcheck.ing: رمز پراکسی فقط به پراکسی محلی خود بولدوزر می‌رود، صفحه به آدرس‌های محلی و خصوصی دسترسی ندارد، ناوبری فقط به ipcheck.ing و میزبان‌های ورودش محدود است، و دکمه‌ی تازه‌ی «خروج و پاک کردن داده‌های ipcheck.ing» کوکی و حافظه‌اش را پاک می‌کند.
+          - درخواست‌ها دیگر ریدایرکت https به http را دنبال نمی‌کنند، و کلیدهای API سرویس‌های بررسی IP جایی که سرویس اجازه می‌دهد در هدر می‌روند.
+          - آدرس قدیمی API با کلید فقط https است، آدرس‌های خصوصی و loopback را رد می‌کند و به میزبان دیگر ریدایرکت نمی‌شود.
+          - AmneziaWG از راه رله: نام سرور از راه رله پیدا می‌شود، نه شبکه‌ی محلی، و کانفیگ‌های AWG وقتی رله UDP ندارد کنار گذاشته می‌شوند.
+          - خروجی‌های عمومی: کانفیگ‌های allowInsecure حذف می‌شوند و امتیاز خروجی عمومی با برچسب «خودگزارش خروجی» نشان داده می‌شود.
+          - بیلد: لیست خروجی‌های عمومی به یک کامیت قفل و با SHA-256 بررسی می‌شود، اکشن‌های گیت‌هاب به SHA کامیت قفل شده‌اند و هر انتشار SHA256SUMS.txt دارد.
+          - README (انگلیسی و فارسی) به انتشارهای خود بولدوزر اشاره می‌کند، متن حریم خصوصی داخل اپ درست است، خروجی‌های موردعلاقه‌ی قدیمی‌تر از ۱۴ روز یادآوری می‌شوند، و docs/SECURITY.md چیزهایی که هنوز باز است را می‌نویسد.
+          - هنوز باز، در docs/SECURITY.md: ذخیره‌ی رمزنگاری‌شده‌ی اطلاعات حساس (Keystore)، رمز روی پورت‌های محلی Tor، Geph، Aether/WARP، Psiphon، Lantern، هسته‌ی Firefox و رله‌ی داخلی Xray، و پروفایل جدا برای پنجره‌ی ipcheck.ing.
+          مثل قبل: خروجی‌های موردعلاقه، کیل‌سوییچ، امتیاز کیفیت IP، خروجی‌های عمومی پشت WARP، Geph، Browsec، WARP، کانفیگ‌های AmneziaWG / WireGuard و کلیدهای vpn:// آمنزیا.
+          با کلید دیباگ امضا شده. برای بیشتر گوشی‌ها: app-arm64-v8a-debug.apk. چک‌سام: SHA256SUMS.txt.
           NOTES
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 10" --notes-file notes.md apks/*.apk
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target amneziawg --title "Bulldozer test 11" --notes-file notes.md apks/*.apk apks/SHA256SUMS.txt
