@@ -294,7 +294,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "ci-${{ github.run_id }}" --draft --target "${{ github.sha }}" --title "CI ${{ github.run_id }} (unsigned)" --notes "Unsigned build, deleted once signed." app/build/outputs/apk/release/*arm64-v8a*.apk
+        run: gh release create "ci-${{ github.run_id }}" --draft --target "${{ github.sha }}" --title "CI ${{ github.run_id }} (unsigned)" --notes "Unsigned build, deleted once signed." app/build/outputs/apk/release/*.apk
       - name: Gather the test APKs
         run: |
           mkdir -p apks/debug apks/androidTest/debug
