@@ -527,7 +527,7 @@ object Warp {
         val account = body.removePrefix("$SHARE_SCHEME?").split('&')
             .firstOrNull { it.startsWith("a=") }?.removePrefix("a=")
             ?: throw IllegalArgumentException("This WARP link has no account")
-        val identity = inflateRaw(Base64Text.decodeBytes(java.net.URLDecoder.decode(account, "UTF-8")))
+        val identity = inflateRaw(Base64Text.decodeBytes(PercentDecode.decode(account)))
         checkIdentity(identity)
         return identity
     }

@@ -4,7 +4,6 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -77,7 +76,7 @@ object Amnezia {
         val checked = ConfCheck.conf(conf)
         val host = checked.host
         val port = checked.port
-        val name = URLDecoder.decode(link.substringAfter('#', "").replace("+", "%2B"), "UTF-8").trim()
+        val name = PercentDecode.decode(link.substringAfter('#', ""), plusIsSpace = false).trim()
         // Only says where the server is; the real hop is made at connect time.
         val placeholder = JSONObject().put("type", "wireguard").put("server", host).put("server_port", port)
         return ParsedLink(name.ifEmpty { "$host:$port" }, host, port, if (checked.amnezia) "amneziawg" else "wireguard", placeholder, amnezia = conf)

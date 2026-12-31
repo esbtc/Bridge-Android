@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.URLDecoder
 
 /**
  * A share link turned into an outbound for the core that runs it. For servers only Xray can run,
@@ -145,11 +144,8 @@ object ShareLink {
         .associate { decode(it.substringBefore('='), plusIsSpace = true) to decode(it.substringAfter('=', ""), plusIsSpace = true) }
 
     /** URLDecoder always reads + as a space; in the name and user part of a link it is a real plus. */
-    private fun decode(text: String, plusIsSpace: Boolean): String = try {
-        URLDecoder.decode(if (plusIsSpace) text else text.replace("+", "%2B"), "UTF-8")
-    } catch (_: IllegalArgumentException) {
-        text
-    }
+    private fun decode(text: String, plusIsSpace: Boolean): String =
+        PercentDecode.decode(text, plusIsSpace)
 
     private fun String?.truthy() = this == "1" || this == "true"
 

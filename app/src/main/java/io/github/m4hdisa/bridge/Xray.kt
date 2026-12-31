@@ -3,7 +3,6 @@ package io.github.m4hdisa.bridge
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.net.URLDecoder
 
 /**
  * Links only Xray can run (xhttp, VLESS Encryption, TCP HTTP camouflage, fragmenting), the same
@@ -172,11 +171,8 @@ object Xray {
         return UrlParts(decode(userInfo.substringBefore(':'), false), host.lowercase(), port, Params { params[it] })
     }
 
-    private fun decode(text: String, plusIsSpace: Boolean): String = try {
-        URLDecoder.decode(if (plusIsSpace) text else text.replace("+", "%2B"), "UTF-8")
-    } catch (_: IllegalArgumentException) {
-        text
-    }
+    private fun decode(text: String, plusIsSpace: Boolean): String =
+        PercentDecode.decode(text, plusIsSpace)
 
     /** A share link as an Xray outbound (without a tag). Throws if Xray can't run it. */
     fun outbound(link: String): JSONObject {

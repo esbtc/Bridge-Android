@@ -86,7 +86,7 @@ object PoolList {
             if (subnet != null && (perSubnet[subnet] ?: 0) >= MAX_PER_SUBNET) continue
             perHost[hostKey] = (perHost[hostKey] ?: 0) + 1
             if (subnet != null) perSubnet[subnet] = (perSubnet[subnet] ?: 0) + 1
-            val name = runCatching { ShareLink.nameOf(line) }.getOrNull() ?: java.net.URLDecoder.decode(line.substringAfter('#', ""), "UTF-8")
+            val name = runCatching { ShareLink.nameOf(line) }.getOrNull() ?: PercentDecode.decode(line.substringAfter('#', ""))
             out += Candidate(line, key, flagCountry(name), outbound)
         }
         return out
@@ -130,7 +130,7 @@ object PoolList {
         val query = link.substringBefore('#').substringAfter('?', "")
         val flagged = query.split('&').any { kv ->
             val k = kv.substringBefore('=').lowercase()
-            val v = java.net.URLDecoder.decode(kv.substringAfter('=', ""), "UTF-8").lowercase()
+            val v = PercentDecode.decode(kv.substringAfter('=', "")).lowercase()
             (k == "allowinsecure" || k == "insecure") && (v == "1" || v == "true")
         }
         if (flagged) return true
