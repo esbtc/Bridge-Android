@@ -6,7 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The release key lives outside the repository. Without it, release APKs come out unsigned and are signed afterwards.
+// The release key lives outside the repository. Without it, release APKs are signed with the debug key
+// instead, so they install for personal testing; a real release keystore (BRIDGE_KEYSTORE) takes precedence.
 val releaseKeystore: String? = System.getenv("BRIDGE_KEYSTORE")?.takeIf { file(it).exists() }
 
 android {
@@ -39,7 +40,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release")
+            // No release keystore: fall back to the debug key so the APK installs (personal testing only).
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
