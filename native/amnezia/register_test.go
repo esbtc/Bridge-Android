@@ -201,6 +201,11 @@ func TestGatewayRefusals(t *testing.T) {
 // The gateway is blocked (a filter's page instead), so the request goes to a proxy from the list in
 // storage, encrypted with the gateway key's hash.
 func TestGatewayProxies(t *testing.T) {
+	// The fake proxy is a plain http server on this computer, which the real check refuses
+	// (see TestProxyURLUsable); let it through here.
+	oldCheck := proxyURLCheck
+	proxyURLCheck = func(string) bool { return true }
+	defer func() { proxyURLCheck = oldCheck }()
 	f := newFakeGateway(t)
 	proxySrv := httptest.NewServer(f)
 	defer proxySrv.Close()

@@ -30,6 +30,21 @@ object Amnezia {
 
     fun exe(context: Context) = File(context.applicationInfo.nativeLibraryDir, "libamnezia.so")
 
+    /**
+     * Takes out what older versions left in the amnezia folder when they ended mid-connect or
+     * mid-ask: a .conf or a key-*.json, each holding a private key in plain text. The config and
+     * the key now go to libamnezia.so on its stdin, so nothing new is written there; this runs at
+     * the VPN service's start (and before a connect or an ask) for what is already there. The
+     * installation id beside them is not a secret and stays.
+     */
+    fun cleanLeftovers(context: Context) {
+        runCatching {
+            File(context.filesDir, "amnezia").listFiles()?.forEach { f ->
+                if (f.isFile && (f.name.endsWith(".conf") || (f.name.startsWith("key-") && f.name.endsWith(".json")))) f.delete()
+            }
+        }
+    }
+
     /** Whether the text is a WireGuard or AmneziaWG .conf rather than share links. */
     fun isConf(text: String) = INTERFACE.containsMatchIn(text) && PEER.containsMatchIn(text)
 
@@ -95,20 +110,19 @@ object Amnezia {
      */
     fun start(context: Context, id: String, conf: String, port: Int, through: Int?, log: File): Opened {
         if (!exe(context).exists()) throw IOException("this build has no libamnezia.so")
+        cleanLeftovers(context)
         val dir = File(context.filesDir, "amnezia").apply { mkdirs() }
-        // The key stays in the app's own folder, only while connected.
-        val file = File(dir, "${id.filter { it.isLetterOrDigit() || it == '-' }}.conf")
-        file.writeText(conf)
-        file.setReadable(false, false)
-        file.setReadable(true, true)
         fun note(text: String) = runCatching { synchronized(LOG_LOCK) { log.appendText("$text\n") } }
-        val args = listOf(exe(context).path, "connect", "--conf", file.path, "--port", "$port") + Proton.dns(context) +
+        // The .conf, private key and all, goes on stdin ("--conf -"): no file on disk holds it.
+        val args = listOf(exe(context).path, "connect", "--conf", "-", "--port", "$port") + Proton.dns(context) +
             (through?.let { listOf("--relay", "127.0.0.1:$it") } ?: emptyList())
         val builder = ProcessBuilder(args).directory(dir).redirectErrorStream(true)
         CaCerts.apply(context, builder.environment())
         builder.environment()["HOME"] = dir.path
         builder.environment()["TMPDIR"] = context.cacheDir.path
         val p = builder.start()
+        Thread { runCatching { p.outputStream.use { it.write(conf.toByteArray(Charsets.UTF_8)) } } }
+            .apply { isDaemon = true }.start()
         val ready = AtomicBoolean(false)
         val problem = AtomicReference("")
         Thread {
@@ -124,15 +138,13 @@ object Amnezia {
                     }
                 }
             }
-            file.delete()
         }.apply { isDaemon = true }.start()
         val until = System.currentTimeMillis() + READY_MS
         while (System.currentTimeMillis() < until && !ready.get() && Programs.exitCode(p) == null) Thread.sleep(100)
         // libamnezia.so's port asks for the local password (LocalSocks).
-        if (ready.get()) return Opened(port, p, authed = true) { p.destroy(); file.delete() }
+        if (ready.get()) return Opened(port, p, authed = true) { p.destroy() }
         if (Programs.exitCode(p) != null) Programs.pause(300) { problem.get().isNotEmpty() }
         p.destroy()
-        file.delete()
         throw IOException("AmneziaWG: ${problem.get().ifEmpty { "it didn't start" }.take(200)}")
     }
 }

@@ -260,7 +260,10 @@ func newRegistrar(via, uuid string) (*registrar, error) {
 	}
 	lt := &http.Transport{DialContext: safe, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
 	legacy := &http.Client{Transport: lt, Timeout: 40 * time.Second}
-	return &registrar{client: &http.Client{Transport: t, Timeout: 40 * time.Second}, legacy: legacy, uuid: uuid, gateway: gatewayURL, storages: proxyStorages, pem: gatewayPEM}, nil
+	// The gateway client (the gateway, its proxies and the storage lists): a redirect is only
+	// followed where checkGatewayRedirect allows, never to this phone or its local network.
+	client := &http.Client{Transport: t, Timeout: 40 * time.Second, CheckRedirect: checkGatewayRedirect}
+	return &registrar{client: client, legacy: legacy, uuid: uuid, gateway: gatewayURL, storages: proxyStorages, pem: gatewayPEM}, nil
 }
 
 // publicAddress: whether an address is out on the internet, not this phone, its local network, or a reserved range.
@@ -684,7 +687,18 @@ func (r *registrar) proxyList(ctx context.Context, serviceType, country string) 
 			}
 			var urls []string
 			if json.Unmarshal(plain, &urls) == nil && len(urls) > 0 {
-				return urls
+				// Only proxies that are safe to send the sealed request to (see proxyURLUsable);
+				// at most six are tried.
+				var usable []string
+				for _, u := range urls {
+					if proxyURLCheck(u) {
+						usable = append(usable, u)
+					}
+				}
+				if len(usable) > 6 {
+					usable = usable[:6]
+				}
+				return usable
 			}
 		}
 	}
@@ -729,4 +743,92 @@ func qCompress(b []byte) []byte {
 	out := make([]byte, 4, 4+z.Len())
 	binary.BigEndian.PutUint32(out, uint32(len(b)))
 	return append(out, z.Bytes()...)
+}
+
+// proxyURLCheck is proxyURLUsable, swapped in tests whose fake proxy is on this computer.
+var proxyURLCheck = proxyURLUsable
+
+// proxyURLUsable: a gateway proxy from Amnezia's storage list is only used over https, with no
+// userinfo and no localhost or private address as its host, so a tampered list can't send the
+// sealed request (or a connection) to something on this phone or its local network. A name that
+// resolves to a private address is still possible; the request itself is sealed either way.
+func proxyURLUsable(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return publicAddress(ip)
+	}
+	return !numericHost(host)
+}
+
+// numericHost: a host written as a number in a form net.ParseIP refuses but other resolvers
+// read as an address (127.1, 2130706433, 0x7f000001, 0177.0.0.1): every label is decimal or
+// 0x-hex. Such a host is never a name to look up here.
+func numericHost(host string) bool {
+	labels := strings.Split(strings.TrimSuffix(host, "."), ".")
+	for _, l := range labels {
+		if l == "" {
+			return false
+		}
+		digits := l
+		if strings.HasPrefix(l, "0x") {
+			digits = l[2:]
+			if digits == "" {
+				return false
+			}
+			for _, r := range digits {
+				if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+					return false
+				}
+			}
+			continue
+		}
+		for _, r := range digits {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// checkGatewayRedirect is the gateway client's redirect rule: at most five hops, https stays
+// https (the gateway itself is asked over plain http with a sealed body, so an http redirect
+// may only stay on that same host), and no hop goes to this phone or its local network —
+// loopback, private and other non-public addresses, localhost and local names, userinfo, or a
+// number written as an address in a non-standard form.
+func checkGatewayRedirect(next *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	u := next.URL
+	if u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return errors.New("the gateway sent it to an address that isn't followed")
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") ||
+		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") ||
+		strings.HasSuffix(host, ".home") || !strings.Contains(host, ".") && net.ParseIP(host) == nil {
+		return errors.New("the gateway sent it to this phone or its local network, which isn't followed")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if !publicAddress(ip) {
+			return errors.New("the gateway sent it to this phone or its local network, which isn't followed")
+		}
+	} else if numericHost(host) {
+		return errors.New("the gateway sent it to an address written as a number, which isn't followed")
+	}
+	if u.Scheme == "http" {
+		first := via[0].URL
+		if first.Scheme != "http" || !strings.EqualFold(strings.TrimSuffix(first.Hostname(), "."), host) {
+			return errors.New("the gateway sent it to a plain http address, which isn't followed")
+		}
+	}
+	return nil
 }

@@ -49,7 +49,18 @@ object IpCheck {
         val user = userKey.substringBefore(':').trim()
         val key = userKey.substringAfter(':', "").trim()
         if (user.isEmpty() || key.isEmpty()) return null
-        return "https://api11.scamalytics.com/v3/$user/?key=$key&ip=$ip"
+        // Percent-encoded: a user or key holding /, ?, & or # must not reshape the address
+        // (it could otherwise point the request, key and all, somewhere else).
+        return "https://api11.scamalytics.com/v3/${percent(user)}/?key=${percent(key)}&ip=${percent(ip)}"
+    }
+
+    /** RFC 3986 percent-encoding for one address part (space as %20, never +). */
+    private fun percent(s: String): String = buildString {
+        for (b in s.toByteArray(Charsets.UTF_8)) {
+            val c = b.toInt().toChar()
+            if (c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '.' || c == '_' || c == '~') append(c)
+            else append('%').append("%02X".format(b.toInt() and 0xff))
+        }
     }
 
     /** The DNS blocklists asked, with what a listing means. */

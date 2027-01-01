@@ -150,6 +150,11 @@ class IpCheckTest {
         assertEquals("90/100", q.metrics["IPQS fraud score"])
         assertNull(IpCheck.scamalytics("1.2.3.4", "only-key"))
         assertEquals("https://api11.scamalytics.com/v3/me/?key=k&ip=1.2.3.4", IpCheck.scamalytics("1.2.3.4", "me:k"))
+        // A user or key with address-shaped characters in it is percent-encoded, not obeyed.
+        assertEquals(
+            "https://api11.scamalytics.com/v3/a%2Fb%3Fx/?key=k%26ip%3D9.9.9.9%23&ip=1.2.3.4",
+            IpCheck.scamalytics("1.2.3.4", "a/b?x:k&ip=9.9.9.9#"),
+        )
     }
 
     @Test

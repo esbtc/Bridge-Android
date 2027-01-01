@@ -204,15 +204,20 @@ object IpChecking {
         val path = uri.path ?: ""
         fun under(domain: String) = host == domain || host.endsWith(".$domain")
         if (under("ipcheck.ing")) return true
-        if (host.endsWith(".firebaseapp.com") || host.endsWith(".web.app")) return true
+        // Firebase's sign-in handler only: any project can put a page on firebaseapp.com / web.app,
+        // so the whole of those domains is not let in, only the /__/auth/ path sign-in uses.
+        if ((host.endsWith(".firebaseapp.com") || host.endsWith(".web.app")) &&
+            (path == "/__/auth" || path.startsWith("/__/auth/"))) return true
         if (host in GOOGLE_SIGN_IN_HOSTS) return true
         if (host == "github.com") return GITHUB_SIGN_IN_PATHS.any { path == it || path.startsWith("$it/") }
         if (host == "challenges.cloudflare.com") return true
         return false
     }
 
+    // No www.google.com: sign-in doesn't need it, and it would let the signed-in WebView wander
+    // Google's pages (and whatever they link to) inside the tunnel.
     private val GOOGLE_SIGN_IN_HOSTS = setOf(
-        "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "gds.google.com", "www.google.com", "consent.google.com",
+        "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "gds.google.com", "consent.google.com",
     )
     private val GITHUB_SIGN_IN_PATHS = listOf("/login", "/session", "/sessions", "/auth", "/password_reset", "/settings/two_factor_authentication")
 }

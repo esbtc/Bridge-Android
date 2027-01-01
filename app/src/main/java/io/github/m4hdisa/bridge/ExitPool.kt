@@ -92,11 +92,18 @@ object PoolList {
         return out
     }
 
-    /** Whether a host is an IP literal inside a network: loopback, private, link-local, multicast or unspecified. Names pass (they resolve later, through the way in). */
+    /**
+     * Whether a host must not be a public exit's server: an IP literal inside a network (loopback, private,
+     * link-local, multicast, unspecified), an address written in a non-standard form some resolvers still
+     * read as one (127.1, 2130706433, 0x7f000001, 0177.0.0.1), a single-label name (a machine on the local
+     * network, never a public server), or a local/Iranian suffix (.local, .internal, .lan, .home, .ir).
+     * Other names pass: they resolve later, through the way in, and are not resolved here.
+     */
     fun isPrivateHost(host: String): Boolean {
-        val h = host.trim().trim('[', ']').lowercase()
+        val h = host.trim().trim('[', ']').lowercase().removeSuffix(".")
+        if (h.isEmpty() || '%' in h) return true
         val v4 = h.split('.').map { it.toIntOrNull() }
-        if (v4.size == 4 && v4.all { it != null && it in 0..255 }) {
+        if (v4.size == 4 && v4.all { it != null && it in 0..255 } && h.split('.').none { it.length > 1 && it.startsWith("0") }) {
             val (a, b) = v4[0]!! to v4[1]!!
             return a == 0 || a == 10 || a == 127 || a >= 224 ||
                 (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) ||
@@ -106,11 +113,30 @@ object PoolList {
             // IPv6 literal: ::1, ::, fe80::/10, fc00::/7, ff00::/8, and IPv4-mapped forms of the above.
             val mapped = h.substringAfterLast(':').takeIf { '.' in it }
             if (mapped != null && isPrivateHost(mapped)) return true
+            // ::ffff:7f000001, the mapped form written as one hex number.
+            if (h.startsWith("::ffff:") && mapped == null) {
+                val rest = h.removePrefix("::ffff:")
+                if (rest.length !in 1..8 || rest.toLongOrNull(16) == null) return true
+            }
+            val mappedHex = h.removePrefix("::ffff:").takeIf { it != h && it.length in 1..8 }
+                ?.toLongOrNull(16)
+            if (mappedHex != null) {
+                return isPrivateHost("${mappedHex shr 24}.${(mappedHex shr 16) and 255}.${(mappedHex shr 8) and 255}.${mappedHex and 255}")
+            }
             val head = h.substringBefore(':').ifEmpty { "0" }
-            val first = head.toIntOrNull(16) ?: return false
+            val first = head.toIntOrNull(16) ?: return true
             return h == "::" || h == "::1" || first in 0xfe80..0xfebf || first in 0xfc00..0xfdff || first >= 0xff00
         }
-        return h == "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan")
+        // A number, or dotted numbers/hex, in any form but the plain dotted quad checked above:
+        // 127.1, 2130706433, 0x7f000001, 0x7f.1, 0177.0.0.1, 999.1.1.1.
+        val labels = h.split('.')
+        if (labels.all { label ->
+                label.isNotEmpty() && (label.all { it.isDigit() } ||
+                    (label.startsWith("0x") && label.length > 2 && label.drop(2).all { it.isDigit() || it in 'a'..'f' }))
+            }) return true
+        if ('.' !in h) return true
+        return h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") ||
+            h.endsWith(".lan") || h.endsWith(".home") || h.endsWith(".ir")
     }
 
     /** The /24 of an IPv4 address, the /64 of an IPv6 one, for telling one operator's exits apart; null for a name. */

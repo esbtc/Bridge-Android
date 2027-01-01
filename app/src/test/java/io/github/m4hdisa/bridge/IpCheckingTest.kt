@@ -98,6 +98,12 @@ class IpCheckingTest {
         assertTrue(IpChecking.isAllowedPage("https://ipcheck.ing/"))
         assertTrue(IpChecking.isAllowedPage("https://ipcheck.ing/__/auth/handler?x=1"))
         assertTrue(IpChecking.isAllowedPage("https://ipcheck-ing.firebaseapp.com/__/auth/handler"))
+        assertTrue(IpChecking.isAllowedPage("https://ipcheck-ing.web.app/__/auth/iframe"))
+        // Any project can put a page on firebaseapp.com / web.app: only the sign-in path is let in.
+        assertFalse(IpChecking.isAllowedPage("https://someone-elses.firebaseapp.com/"))
+        assertFalse(IpChecking.isAllowedPage("https://someone-elses.web.app/login"))
+        assertFalse(IpChecking.isAllowedPage("https://ipcheck-ing.firebaseapp.com/__/authx"))
+        assertFalse(IpChecking.isAllowedPage("https://www.google.com/"))
         assertTrue(IpChecking.isAllowedPage("https://accounts.google.com/o/oauth2/v2/auth"))
         assertTrue(IpChecking.isAllowedPage("https://github.com/login/oauth/authorize?client_id=x"))
         assertTrue(IpChecking.isAllowedPage("https://github.com/sessions/two-factor"))

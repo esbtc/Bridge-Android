@@ -88,6 +88,10 @@ class GephTest {
         assertNull(Geph.secret(app))
         Geph.keep(app, "111122223333444455556666", own = true)
         assertEquals("111122223333444455556666", Geph.secret(app))
+        // The code is kept with the encrypted secrets, never in plain text in Geph's own settings.
+        org.junit.Assert.assertTrue("gephSecret" in Store.SECRET_KEYS)
+        val gephPrefs = app.getSharedPreferences(Geph.PREFS, android.content.Context.MODE_PRIVATE)
+        org.junit.Assert.assertFalse(gephPrefs.all.values.any { it == "111122223333444455556666" })
         assertTrue(Geph.ownAccount(app))
         Geph.keepLatency(app, "lt", 120, 1000)
         assertEquals(120 to 1000L, Geph.latencies(app)["LT"])
@@ -96,5 +100,12 @@ class GephTest {
         Geph.forget(app)
         assertNull(Geph.secret(app))
         assertFalse(Geph.ownAccount(app))
+        // A code an older version left in plain text is moved to the secrets and taken out of there.
+        gephPrefs.edit().putString("secret", "999988887777666655554444").commit()
+        assertEquals("999988887777666655554444", Geph.secret(app))
+        org.junit.Assert.assertFalse(gephPrefs.contains("secret"))
+        assertEquals("999988887777666655554444", Store(app).gephSecret)
+        Geph.forget(app)
+        assertNull(Geph.secret(app))
     }
 }

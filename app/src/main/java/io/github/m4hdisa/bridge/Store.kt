@@ -82,7 +82,7 @@ class Store(context: Context) {
          * IP check's keys, starred exits and the pinned public exit. Everything else stays readable.
          */
         val SECRET_KEYS = listOf(
-            "servers", "subscriptions", "favorites", "poolPin",
+            "servers", "subscriptions", "favorites", "poolPin", "gephSecret",
             "ipKey.ipapiIs", "ipKey.ipqs", "ipKey.scamalytics", "ipKey.ip2location",
         )
     }
@@ -324,6 +324,19 @@ class Store(context: Context) {
             // Written at once: the VPN service reads it as it connects.
             prefs.edit().also { putSecret(it, "poolPin", value) }.commit()
         }
+
+    /** Geph's account code (see Geph), kept encrypted like the other secrets, not in Geph's own settings. */
+    var gephSecret: String?
+        get() = secretText("gephSecret")?.takeIf { it.isNotBlank() }
+        set(value) {
+            // Written at once, and never over a value that can't be read back (putSecret refuses).
+            prefs.edit().also { putSecret(it, "gephSecret", value) }.commit()
+        }
+
+    /** Forgets Geph's account code outright, even one that can't be read back: the user asked. */
+    fun clearGephSecret() {
+        prefs.edit().remove("gephSecret").commit()
+    }
 
     /** Kill switch: while the tunnel is down or being brought back, apps on the VPN get no network at all. Off by default. */
     var killSwitch: Boolean

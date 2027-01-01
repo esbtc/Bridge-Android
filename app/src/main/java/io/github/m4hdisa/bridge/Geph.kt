@@ -11,9 +11,9 @@ import java.io.File
  * GEPH_UPSTREAM_SOCKS5 sends all of its connections through another way's local SOCKS port.
  *
  * An account is made the first time Geph is used, with no e-mail or password: Geph's own proof of work
- * (start_registration / poll_registration on its control socket) gives an account code, kept in the app's
- * private settings. The user may type in an account code of their own instead. A free account leaves only
- * from Geph's free exits. Geph is not made, sponsored or endorsed by Gephyra OÜ or the Geph project.
+ * (start_registration / poll_registration on its control socket) gives an account code, kept encrypted
+ * with the app's other secrets (Store.gephSecret). The user may type in an account code of their own
+ * instead. A free account leaves only from Geph's free exits. Geph is not made, sponsored or endorsed by Gephyra OÜ or the Geph project.
  *
  * Without Android in it (but the settings), so unit tests can check the config, the lists and the choice.
  */
@@ -38,8 +38,20 @@ object Geph {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The account code in use, or null before one has been made or typed in. */
-    fun secret(context: Context): String? = prefs(context).getString(KEY_SECRET, null)?.takeIf { it.isNotBlank() }
+    /**
+     * The account code in use, or null before one has been made or typed in. It is kept encrypted
+     * with the other secrets (Store.gephSecret, in Vault/SECRET_KEYS); a code an older version
+     * left in plain text in Geph's own settings is moved over on first read and only then taken
+     * out of there, so a failed move loses nothing.
+     */
+    fun secret(context: Context): String? {
+        val store = Store(context)
+        store.gephSecret?.let { return it }
+        val legacy = prefs(context).getString(KEY_SECRET, null)?.takeIf { it.isNotBlank() } ?: return null
+        store.gephSecret = legacy
+        if (store.gephSecret == legacy) prefs(context).edit().remove(KEY_SECRET).apply()
+        return legacy
+    }
 
     /** Whether the code is one the user typed in, not one Bulldozer made. */
     fun ownAccount(context: Context): Boolean = prefs(context).getBoolean(KEY_OWN, false)
@@ -48,13 +60,16 @@ object Geph {
     fun plus(context: Context): Boolean = prefs(context).getBoolean(KEY_PLUS, false)
 
     fun keep(context: Context, secret: String, own: Boolean) {
-        prefs(context).edit().putString(KEY_SECRET, secret.trim()).putBoolean(KEY_OWN, own).putBoolean(KEY_PLUS, false).apply()
+        Store(context).gephSecret = secret.trim()
+        // No plain copy is left behind in Geph's own settings.
+        prefs(context).edit().remove(KEY_SECRET).putBoolean(KEY_OWN, own).putBoolean(KEY_PLUS, false).apply()
     }
 
     fun keepPlus(context: Context, plus: Boolean) = prefs(context).edit().putBoolean(KEY_PLUS, plus).apply()
 
     /** Forgets the account; the next use makes a new free one. */
     fun forget(context: Context) {
+        Store(context).clearGephSecret()
         prefs(context).edit().remove(KEY_SECRET).remove(KEY_OWN).remove(KEY_PLUS).apply()
         File(context.filesDir, "geph").deleteRecursively()
     }

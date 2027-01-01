@@ -210,43 +210,37 @@ object AmneziaKey {
             }
             return Outcome.Added(links)
         }
-        val file = File(File(context.filesDir, "amnezia").apply { mkdirs() }, "key-${UUID.randomUUID()}.json")
-        try {
-            // The key and this phone's private key stay in the app's own folder, only while asking.
-            file.writeText(
-                if (answer == null) text.trim()
-                else JSONObject().put("vpn_key", text.trim()).put("private_key", answer.first.privateKey).put("captcha_id", answer.first.id).put("captcha_solution", answer.second).toString(),
-            )
-            file.setReadable(false, false)
-            file.setReadable(true, true)
-            var result = ask(context, file, null, note)
-            if (result is Asked.Unreachable && !halt()) {
-                note("AmneziaVPN key: Amnezia's API isn't reachable straight; trying another of Bridge's ways")
-                val route = Proton.apiRoute(context, halt, who = "Amnezia's API")
-                if (route != null) {
-                    try {
-                        result = ask(context, file, route.port, note)
-                    } finally {
-                        route.stop()
-                    }
+        Amnezia.cleanLeftovers(context)
+        // The key and this phone's private key go to libamnezia.so on its stdin ("--key -"):
+        // no file on disk holds them, only while asking or otherwise.
+        val payload =
+            if (answer == null) text.trim()
+            else JSONObject().put("vpn_key", text.trim()).put("private_key", answer.first.privateKey).put("captcha_id", answer.first.id).put("captcha_solution", answer.second).toString()
+        var result = ask(context, payload, null, note)
+        if (result is Asked.Unreachable && !halt()) {
+            note("AmneziaVPN key: Amnezia's API isn't reachable straight; trying another of Bridge's ways")
+            val route = Proton.apiRoute(context, halt, who = "Amnezia's API")
+            if (route != null) {
+                try {
+                    result = ask(context, payload, route.port, note)
+                } finally {
+                    route.stop()
                 }
             }
-            return when (result) {
-                is Asked.Config -> {
-                    val server = result.json.getJSONObject("server")
-                    val links = links(server, nameOf(key, server), result.json.optString("private_key").ifEmpty { null })
-                    if (links.isEmpty()) throw LinkException("Amnezia's API sent no AmneziaWG server for this key")
-                    Outcome.Added(links)
-                }
-                is Asked.NeedsCaptcha -> {
-                    val c = result.json
-                    Outcome.NeedsCaptcha(Captcha(text.trim(), c.getString("captcha_id"), Base64Text.decodeBytes(c.getString("captcha_image")), c.optString("hint"), c.getString("private_key")))
-                }
-                is Asked.Unreachable -> throw IOException(result.why)
-                is Asked.Failed -> throw IOException(result.why)
+        }
+        return when (result) {
+            is Asked.Config -> {
+                val server = result.json.getJSONObject("server")
+                val links = links(server, nameOf(key, server), result.json.optString("private_key").ifEmpty { null })
+                if (links.isEmpty()) throw LinkException("Amnezia's API sent no AmneziaWG server for this key")
+                Outcome.Added(links)
             }
-        } finally {
-            file.delete()
+            is Asked.NeedsCaptcha -> {
+                val c = result.json
+                Outcome.NeedsCaptcha(Captcha(text.trim(), c.getString("captcha_id"), Base64Text.decodeBytes(c.getString("captcha_image")), c.optString("hint"), c.getString("private_key")))
+            }
+            is Asked.Unreachable -> throw IOException(result.why)
+            is Asked.Failed -> throw IOException(result.why)
         }
     }
 
@@ -257,16 +251,19 @@ object AmneziaKey {
         class Failed(val why: String) : Asked()
     }
 
-    private fun ask(context: Context, file: File, via: Int?, note: (String) -> Unit): Asked {
+    private fun ask(context: Context, payload: String, via: Int?, note: (String) -> Unit): Asked {
         val exe = Amnezia.exe(context)
         if (!exe.exists()) return Asked.Failed("this build has no libamnezia.so")
-        val args = listOf(exe.path, "register", "--key", file.path, "--uuid", installationId(context)) + Proton.dns(context) +
+        val dir = File(context.filesDir, "amnezia").apply { mkdirs() }
+        val args = listOf(exe.path, "register", "--key", "-", "--uuid", installationId(context)) + Proton.dns(context) +
             (via?.let { listOf("--via", "127.0.0.1:$it") } ?: emptyList())
-        val builder = ProcessBuilder(args).directory(file.parentFile).redirectErrorStream(true)
+        val builder = ProcessBuilder(args).directory(dir).redirectErrorStream(true)
         CaCerts.apply(context, builder.environment())
-        builder.environment()["HOME"] = file.parentFile!!.path
+        builder.environment()["HOME"] = dir.path
         builder.environment()["TMPDIR"] = context.cacheDir.path
         val p = builder.start()
+        Thread { runCatching { p.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) } } }
+            .apply { isDaemon = true; start() }
         var result: Asked? = null
         val reader = Thread {
             runCatching {

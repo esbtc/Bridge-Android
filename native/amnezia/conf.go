@@ -76,7 +76,12 @@ func rangeText(what, v string) (string, error) {
 func (c *Config) IsAmnezia() bool { return len(c.Obfuscation) > 0 }
 
 func parseKey(what, v string) ([]byte, error) {
-	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(v))
+	// Padding optional, as the app's own checker allows: a hand-written key may leave it off.
+	s := strings.TrimSpace(v)
+	for len(s)%4 != 0 {
+		s += "="
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
 	if err != nil || len(b) != 32 {
 		return nil, fmt.Errorf("%s isn't a WireGuard key", what)
 	}
@@ -109,6 +114,9 @@ func list(v string) []string {
 // ParseConfig reads a .conf as wg-quick and the AmneziaVPN app write it. Settings only wg-quick
 // uses (ListenPort, Table, PostUp, SaveConfig...) are left out.
 func ParseConfig(text string) (*Config, error) {
+	if len(text) > 256*1024 {
+		return nil, errors.New("the config is too large")
+	}
 	for _, r := range text {
 		if (r < ' ' && r != '\n' && r != '\r' && r != '\t') || r == 0x7f {
 			return nil, errors.New("the config has control characters in it")
@@ -116,6 +124,7 @@ func ParseConfig(text string) (*Config, error) {
 	}
 	c := &Config{MTU: 1280}
 	obf := map[string]string{}
+	seen := map[string]bool{}
 	section := ""
 	var peer *Peer
 	s := bufio.NewScanner(strings.NewReader(text))
@@ -146,6 +155,14 @@ func ParseConfig(text string) (*Config, error) {
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		value = strings.TrimSpace(value)
+		// The same setting twice is refused, as in the app (Address, DNS and AllowedIPs may repeat
+		// and add up): which of two values the tunnel used must never be a guess.
+		if section != "" && key != "address" && key != "dns" && key != "allowedips" {
+			if seen[section+"."+key] {
+				return nil, fmt.Errorf("the config sets %s twice", key)
+			}
+			seen[section+"."+key] = true
+		}
 		var err error
 		switch section {
 		case "interface":
@@ -186,14 +203,19 @@ func ParseConfig(text string) (*Config, error) {
 					}
 				case "headerprotectionkey":
 					// The .conf has it in base64, as `awg genkey` makes it; the UAPI takes hex.
-					var b []byte
-					if b, err = parseKey("HeaderProtectionKey", value); err == nil {
-						obf[key] = hex.EncodeToString(b)
+					// Empty means absent, like every other AmneziaWG setting.
+					if value != "" {
+						var b []byte
+						if b, err = parseKey("HeaderProtectionKey", value); err == nil {
+							obf[key] = hex.EncodeToString(b)
+						}
 					}
 				case "randomtrailers", "disablecookies":
-					var on bool
-					if on, err = strconv.ParseBool(strings.ToLower(value)); err == nil {
-						obf[key] = strconv.FormatBool(on)
+					if value != "" {
+						var on bool
+						if on, err = strconv.ParseBool(strings.ToLower(value)); err == nil {
+							obf[key] = strconv.FormatBool(on)
+						}
 					}
 				}
 			}
@@ -217,7 +239,7 @@ func ParseConfig(text string) (*Config, error) {
 					peer.AllowedIPs = append(peer.AllowedIPs, p)
 				}
 			case "persistentkeepalive":
-				if value != "off" && value != "" {
+				if !strings.EqualFold(value, "off") && value != "" {
 					peer.Keepalive, err = rangeText("PersistentKeepalive", value)
 					if peer.Keepalive == "0" {
 						peer.Keepalive = ""
@@ -301,10 +323,21 @@ func (c *Config) UAPI(endpoints []string) string {
 	return b.String()
 }
 
-// numberLimits are the sane bounds of AmneziaWG's junk and padding settings.
+// numberLimits are the sane bounds of AmneziaWG's settings, AWG 3's own included: the same bounds
+// the app checks at import, checked again here so the helper never trusts its caller.
 var numberLimits = map[string][2]uint64{
 	"jc": {0, 128}, "jmin": {0, 1280}, "jmax": {0, 1280},
 	"s1": {0, 1500}, "s2": {0, 1500}, "s3": {0, 1500}, "s4": {0, 1500},
+	"contentpaddingaddition": {0, 65535},
+	"rekeyaftertime":         {0, 1_000_000}, "rekeytimeout": {0, 1_000_000},
+	"rejectaftertime": {0, 1_000_000}, "keepalivetimeout": {0, 1_000_000},
+	"maxhandshakeattempts": {0, 100_000},
+}
+
+// rangeLimits may be ranges ("25-35") as well as single numbers, within the same bounds.
+var rangeLimits = map[string]bool{
+	"contentpaddingaddition": true, "rekeyaftertime": true, "rekeytimeout": true,
+	"rejectaftertime": true, "keepalivetimeout": true, "maxhandshakeattempts": true,
 }
 
 var tagChain = regexp.MustCompile(`^(?:\s*<[a-z]{1,3}(?:\s+[0-9A-Za-z]+)?>)+\s*$`)
@@ -316,9 +349,26 @@ func checkObfuscation(obf map[string]string) error {
 		if !ok {
 			continue
 		}
-		n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 32)
-		if err != nil || n < lim[0] || n > lim[1] {
+		lo, hi, isRange := strings.Cut(strings.ReplaceAll(strings.TrimSpace(v), " ", ""), "-")
+		if isRange && !rangeLimits[k] {
 			return fmt.Errorf("%s %q is out of range (%d-%d)", strings.ToUpper(k[:1])+k[1:], v, lim[0], lim[1])
+		}
+		for _, part := range []string{lo, hi} {
+			if part == "" && !isRange {
+				continue
+			}
+			n, err := strconv.ParseUint(part, 10, 32)
+			if err != nil || n < lim[0] || n > lim[1] {
+				return fmt.Errorf("%s %q is out of range (%d-%d)", strings.ToUpper(k[:1])+k[1:], v, lim[0], lim[1])
+			}
+		}
+		if isRange {
+			a, _ := strconv.ParseUint(lo, 10, 32)
+			b, _ := strconv.ParseUint(hi, 10, 32)
+			if b < a {
+				return fmt.Errorf("%s %q is a range that ends before it starts", strings.ToUpper(k[:1])+k[1:], v)
+			}
+			obf[k] = lo + "-" + hi
 		}
 	}
 	if a, b := obf["jmin"], obf["jmax"]; a != "" && b != "" {

@@ -84,6 +84,13 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var stopping = false
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
 
+    override fun onCreate() {
+        super.onCreate()
+        // A .conf or key file an older version left behind (private key in plain text) goes now,
+        // before anything connects; the config and key travel on stdin these days (Amnezia).
+        Amnezia.cleanLeftovers(this)
+    }
+
     /**
      * Sticky: when Android ends Bridge while it is connected (the phone ran short of memory, or its
      * battery saver did it), Android starts this again with no intent, and Bridge connects again.

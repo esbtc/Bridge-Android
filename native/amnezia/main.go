@@ -4,12 +4,15 @@
 // WireGuard to filters, in its own network stack, and offers it as a local SOCKS5 port, like
 // libproton.so. A plain WireGuard .conf is AmneziaWG with none of those settings.
 //
-//	libamnezia.so check    --conf FILE                    reads the config and says what it is
-//	libamnezia.so connect  --conf FILE --port P [--relay HOST:PORT] [--dns A,B]
-//	libamnezia.so register --key FILE [--via HOST:PORT] [--uuid U] [--dns A,B]
+//	libamnezia.so check    --conf -                       reads the config and says what it is
+//	libamnezia.so connect  --conf - --port P [--relay HOST:PORT] [--dns A,B]
+//	libamnezia.so register --key - [--via HOST:PORT] [--uuid U] [--dns A,B]
 //	                       asks Amnezia's API for a config for an Amnezia Free or Premium vpn:// key
 //	                       (register.go); --via is a local SOCKS5 port of another way to reach it
 //
+// --conf and --key also take a file name (tests, by hand); "-" reads stdin to the end, which is
+// how the app hands over the config and the key, so no private key sits in a file on disk.
+
 // Every line meant for Bridge starts with "BRIDGE-AMNEZIA ".
 package main
 
@@ -21,11 +24,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -69,7 +75,7 @@ func main() {
 		runRegister(*keyFile, *via, *uuid)
 		return
 	}
-	text, err := os.ReadFile(*file)
+	text, err := readInput(*file)
 	if err != nil {
 		fail(fmt.Errorf("can't read the config: %w", err))
 	}
@@ -97,7 +103,7 @@ func main() {
 // The file is the vpn:// key, or for the second try {"vpn_key", "private_key", "captcha_id",
 // "captcha_solution"}.
 func runRegister(file, via, uuid string) {
-	text, err := os.ReadFile(file)
+	text, err := readInput(file)
 	if err != nil {
 		fail(fmt.Errorf("can't read the key: %w", err))
 	}
@@ -142,6 +148,15 @@ func runRegister(file, via, uuid string) {
 }
 
 // ---------- connecting ----------
+
+// readInput reads the config or the key: "-" is stdin (how the app hands over secrets, so they
+// never sit in a file), anything else a file name.
+func readInput(name string) ([]byte, error) {
+	if name == "-" {
+		return io.ReadAll(io.LimitReader(os.Stdin, 5<<20))
+	}
+	return os.ReadFile(name)
+}
 
 func connect(c *Config, port int, relay string) error {
 	if port == 0 {
@@ -227,6 +242,13 @@ type tunnel struct {
 	// peerKeys are the peers' public keys (hex, as the UAPI takes them); alts every address their names had.
 	peerKeys []string
 	alts     [][]string
+	// handshaked: the server has answered at least once. silent: NOHANDSHAKE was said and it
+	// still hasn't. The SOCKS port reads both (socks.go): a tunnel known silent refuses new
+	// connections at once instead of holding each one for the netstack's long dial timeout.
+	handshaked atomic.Bool
+	silent     atomic.Bool
+	// lastDialNote throttles the dial-failure notes, so a dead tunnel doesn't flood the log.
+	lastDialNote atomic.Int64
 }
 
 func peerKeys(c *Config) []string {
@@ -253,8 +275,11 @@ func (t *tunnel) nextEndpoint(round int) []string {
 	return moved
 }
 
-// watchHandshake says when the server first answers (or that it hasn't yet), for the log only: the
-// port is offered at once, so a server that answers late still works.
+// watchHandshake says when the server first answers. The SOCKS port is offered at once (READY),
+// so a server that answers late still works, but silence is reported distinctly (NOHANDSHAKE)
+// once every address has had its turn, and watching continues: a handshake that completes
+// after that is still CONNECTED, and alternate addresses keep getting their turn meanwhile.
+// Without this a filtered direct UDP path looks like a live tunnel that merely fails checks.
 func (t *tunnel) watchHandshake(ctx context.Context, relayed bool) {
 	wait := 20 * time.Second
 	step := 7 * time.Second
@@ -273,15 +298,23 @@ func (t *tunnel) watchHandshake(ctx context.Context, relayed bool) {
 		wait = d
 	}
 	began := time.Now()
-	until := began.Add(wait)
 	round := 0
-	for time.Now().Before(until) && ctx.Err() == nil {
+	saidSilent := false
+	for ctx.Err() == nil {
 		state, err := t.dev.IpcGet()
 		if err == nil && handshakeDone(state) {
+			t.handshaked.Store(true)
+			t.silent.Store(false)
 			say("CONNECTED")
 			return
 		}
-		if most > 1 && time.Since(began) > time.Duration(round+1)*step && round+1 < most {
+		elapsed := time.Since(began)
+		if !saidSilent && elapsed >= wait {
+			saidSilent = true
+			t.silent.Store(true)
+			say("NOHANDSHAKE %d", int(wait.Seconds()))
+		}
+		if most > 1 && elapsed > time.Duration(round+1)*step {
 			round++
 			if moved := t.nextEndpoint(round); len(moved) > 0 {
 				say("NOTE no answer yet; trying the server's next address %s", strings.Join(moved, ", "))
@@ -289,7 +322,25 @@ func (t *tunnel) watchHandshake(ctx context.Context, relayed bool) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	say("NOTE the server hasn't answered in %d s", int(wait.Seconds()))
+}
+
+// traffic is the tunnel's received/sent byte counts from the UAPI state. Received stuck
+// near handshake size while sent grows means the server (or the path back) forwards nothing,
+// however healthy the handshake looks.
+func (t *tunnel) traffic() (rx, tx int64) {
+	state, err := t.dev.IpcGet()
+	if err != nil {
+		return 0, 0
+	}
+	for _, line := range strings.Split(state, "\n") {
+		if v, ok := strings.CutPrefix(line, "rx_bytes="); ok {
+			rx, _ = strconv.ParseInt(v, 10, 64)
+		}
+		if v, ok := strings.CutPrefix(line, "tx_bytes="); ok {
+			tx, _ = strconv.ParseInt(v, 10, 64)
+		}
+	}
+	return rx, tx
 }
 
 // handshakeDone: whether the UAPI state shows a handshake with any peer.
